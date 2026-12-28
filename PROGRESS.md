@@ -25,17 +25,18 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 - Repo + venv setup
 
 ## Current step
-Requirements + architecture
+Database design
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
 
 ## Open decisions
 - Deploy: Cloud Run (card required) vs Render + Neon (free)
-- LLM + embedding provider (free tier)
+- LLM: Gemini free tier (decided, see docs/ARCHITECTURE.md)
 
 ## Folder structure
 .gitignore, PROGRESS.md, .venv/ (git mein nahi)
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
