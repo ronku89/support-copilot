@@ -24,9 +24,10 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 ## Completed
 - Repo + venv setup
 - Requirements, architecture, database design
+- Postgres on port 5434, models, migrations, RLS, isolation tests
 
 ## Current step
-Local Postgres + models + migrations
+FastAPI app + auth
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
@@ -40,5 +41,6 @@ Local Postgres + models + migrations
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
 
 
