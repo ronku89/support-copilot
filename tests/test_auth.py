@@ -65,3 +65,16 @@ def test_me_with_invalid_token():
     )
 
     assert response.status_code == 401
+
+def test_login_rate_limit_uses_client_ip(monkeypatch):
+    captured = []
+
+    monkeypatch.setattr(
+        "app.api.auth.check_login_limits",
+        lambda ip, company, email: captured.append((ip, company, email)),
+    )
+
+    response = login("unknown", "admin@acme.com", "wrong-password")
+
+    assert response.status_code == 401
+    assert captured == [("testclient", "unknown", "admin@acme.com")]

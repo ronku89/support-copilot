@@ -1,3 +1,4 @@
+import hashlib
 import logging
 
 from fastapi import Depends, HTTPException
@@ -19,9 +20,28 @@ def check_limit(key: str, limit: int, window: int = 60) -> None:
     except RedisError:
         logger.warning("Redis down, rate limit skipped")
         return
+
     if count > limit:
-        raise HTTPException(429, "Too many requests",
-                            headers={"Retry-After": str(window)})
+        raise HTTPException(
+            429,
+            "Too many requests",
+            headers={"Retry-After": str(window)},
+        )
+
+
+def check_login_limits(client_ip: str, company: str, email: str) -> None:
+    normalized_ip = client_ip or "unknown"
+    normalized_company = company.strip().lower()
+    normalized_email = email.strip().lower()
+
+    ip_hash = hashlib.sha256(normalized_ip.encode()).hexdigest()
+    account_identity = (
+        f"{normalized_ip}\0{normalized_company}\0{normalized_email}"
+    )
+    account_hash = hashlib.sha256(account_identity.encode()).hexdigest()
+
+    check_limit(f"login:ip:{ip_hash}", 30)
+    check_limit(f"login:account:{account_hash}", 5)
 
 
 def chat_limit(user: User = Depends(current_user)) -> User:
