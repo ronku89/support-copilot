@@ -6,7 +6,14 @@ class Settings(BaseSettings):
 
     database_url: str
     app_database_url: str
+    jwt_secret: str
+    gemini_api_key: str = ""
+    embedding_model: str = "gemini-embedding-001"
+    token_minutes: int = 30
+    seed_password: str = ""
 
 
 settings = Settings()
+
+
 
