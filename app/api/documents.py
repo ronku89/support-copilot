@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import require_role
 from app.db.models import Chunk, Document, User
 from app.db.session import tenant_session
+from app.guardrails import is_injection
 from app.rag.chunking import split_text
 from app.rag.embeddings import embed
 
@@ -44,6 +45,9 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
     if len(pieces) > MAX_CHUNKS:
         raise HTTPException(413, "Document is too long")
 
+    if any(is_injection(chunk) for _, chunk in pieces):
+        raise HTTPException(400, "Document contains instruction-like text")
+
     digest = hashlib.sha256(data).hexdigest()
     with tenant_session(user.tenant_id) as s:
         if s.scalar(select(Document.id).where(Document.content_hash == digest)):
@@ -66,3 +70,4 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
     except IntegrityError:
         raise HTTPException(409, "Document already uploaded")
     return {"id": doc.id, "title": doc.title, "chunks": len(pieces)}
+

@@ -1,8 +1,9 @@
+from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from google.genai import errors
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.agent.checkpoint import checkpointer
 from app.agent.graph import build_graph, classify
@@ -11,15 +12,19 @@ from app.db.models import Conversation, Message, User
 from app.db.session import tenant_session
 from app.rag.answer import answer_question
 
+from app.guardrails import clean_input
+
+SafeText = Annotated[str, Field(min_length=3, max_length=500), AfterValidator(clean_input)]
+
 router = APIRouter(tags=["chat"])
 
 
 class AskIn(BaseModel):
-    question: str = Field(min_length=3, max_length=500)
+    question: SafeText
 
 
 class ChatIn(BaseModel):
-    message: str = Field(min_length=3, max_length=500)
+    message: SafeText
     conversation_id: UUID | None = None
 
 
@@ -63,3 +68,4 @@ def chat(body: ChatIn, user: User = Depends(current_user)):
             "citations": citations,
             "status": "pending_approval" if "__interrupt__" in result else "done",
             "refund_id": result.get("refund_id") or None}
+

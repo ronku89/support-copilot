@@ -5,6 +5,7 @@ from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.guardrails import SECRETS, redact
 from app.rag.retrieval import search
 
 
@@ -83,12 +84,12 @@ def answer_question(tenant_id: UUID, question: str) -> dict:
             "source": n,
             "title": sources[n - 1]["title"],
             "page": sources[n - 1]["page"],
-            "snippet": sources[n - 1]["content"][:200]
+            "snippet": redact(sources[n - 1]["content"], SECRETS)[:200]
         }
         for n in valid_numbers
     ]
 
     return {
-        "answer": result.answer.strip(),
+        "answer": redact(result.answer, SECRETS).strip(),
         "citations": citations
     }
