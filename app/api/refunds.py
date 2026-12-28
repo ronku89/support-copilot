@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.agent.checkpoint import checkpointer
+from app.agent.decisions import apply_decision
 from app.agent.graph import build_graph
 from app.api.deps import require_role
 from app.db.models import RefundRequest, User
@@ -39,11 +40,13 @@ def decide(refund_id: UUID, body: DecisionIn, user: User = Depends(agent_only)):
         if request.requested_by == user.id:
             raise HTTPException(403, "You cannot review your own request")
         thread_id = request.thread_id
-    if not thread_id:
-        raise HTTPException(409, "This request has no paused workflow")
-
     with checkpointer() as saver:
-        result = build_graph(saver).invoke(
-            Command(resume={"approved": body.approved, "reviewer_id": str(user.id)}),
-            {"configurable": {"thread_id": thread_id}})
-    return {"id": refund_id, "message": result["answer"]}
+        graph = build_graph(saver)
+        config = {"configurable": {"thread_id": thread_id or ""}}
+        if thread_id and graph.get_state(config).next == ("approval",):
+            message = graph.invoke(Command(resume={
+                "approved": body.approved, "reviewer_id": str(user.id)}), config)["answer"]
+        else:
+            # the workflow never reached the pause (crash), the database row still counts
+            message = apply_decision(user.tenant_id, refund_id, user.id, body.approved)
+    return {"id": refund_id, "message": message}

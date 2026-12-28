@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Literal, TypedDict
 from uuid import UUID
@@ -11,10 +10,11 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
+from app.agent.decisions import apply_decision
 from app.agent.tools.support import build_support_tools
 from app.observability import generate
 from app.core.config import settings
-from app.db.models import AuditLog, RefundRequest, User
+from app.db.models import RefundRequest
 from app.db.session import tenant_session
 from app.rag.cache import cached_answer
 
@@ -90,21 +90,9 @@ def refund_node(state: State, config: RunnableConfig):
 
 def approval_node(state: State):
     decision = interrupt({"refund_id": state["refund_id"]})
-    tenant_id = UUID(state["tenant_id"])
-    with tenant_session(tenant_id) as s:
-        reviewer = s.get(User, UUID(decision["reviewer_id"]))
-        if reviewer is None or reviewer.role != "support_agent":
-            raise PermissionError("Only a support agent can review refunds")
-        request = s.get(RefundRequest, UUID(state["refund_id"]), with_for_update=True)
-        if request.status != "pending":
-            return {"answer": "This refund was already reviewed."}
-        request.status = "approved" if decision["approved"] is True else "rejected"
-        request.reviewed_by = reviewer.id
-        request.reviewed_at = datetime.now(timezone.utc)
-        s.add(AuditLog(tenant_id=tenant_id, user_id=reviewer.id,
-                       action=f"refund.{request.status}",
-                       details={"refund_request_id": state["refund_id"]}))
-        return {"answer": f"Refund request {request.status}."}
+    return {"answer": apply_decision(
+        UUID(state["tenant_id"]), UUID(state["refund_id"]),
+        UUID(decision["reviewer_id"]), decision["approved"])}
 
 
 def other_node(state: State):
@@ -132,5 +120,6 @@ def build_graph(checkpointer, router=classify):
     for node in ["policy", "order", "approval", "other"]:
         graph.add_edge(node, END)
     return graph.compile(checkpointer=checkpointer)
+
 
 

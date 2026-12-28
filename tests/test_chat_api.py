@@ -45,3 +45,18 @@ def test_refund_flow_over_api(people):
     assert done.status_code == 200, done.text
     assert "approved" in done.json()["message"]
     assert client.post(url, headers=agent, json={"approved": True}).status_code == 409
+
+
+def test_refund_without_paused_workflow_can_be_reviewed(people, support_data):
+    import json
+
+    from app.agent.tools.support import build_support_tools
+
+    _, agent = people
+    tool = {t.name: t for t in build_support_tools(support_data)}["create_refund_request"]
+    created = json.loads(tool.invoke({"order_number": "TEST-1001", "reason": "Damaged"}))
+    url = f"/refunds/{created['refund_request_id']}/decision"
+
+    done = client.post(url, headers=agent, json={"approved": False})
+    assert done.status_code == 200, done.text
+    assert "rejected" in done.json()["message"]
