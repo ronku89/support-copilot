@@ -27,7 +27,7 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 - Postgres on port 5434, models, migrations, RLS, isolation tests
 
 ## Current step
-LangGraph agent + human approval. Done: reranking, /ask, order and refund tools, 25 tests.
+Guardrails + PII + rate limiting. Done: agent, /chat, refund approval API.
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
@@ -41,6 +41,7 @@ LangGraph agent + human approval. Done: reranking, /ask, order and refund tools,
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
 
 
 
