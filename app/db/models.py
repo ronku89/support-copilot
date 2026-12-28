@@ -126,6 +126,7 @@ class RefundRequest(TenantRow, Base):
     status: Mapped[str] = mapped_column(server_default="pending")
     reviewed_by: Mapped[uuid.UUID | None]
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    thread_id: Mapped[str | None]
     __table_args__ = (
         same_tenant_fk("order_id", "orders"),
         same_tenant_fk("requested_by", "users"),
@@ -142,4 +143,5 @@ class AuditLog(TenantRow, Base):
     action: Mapped[str]
     details: Mapped[dict | None] = mapped_column(JSONB)
     __table_args__ = (same_tenant_fk("user_id", "users"),)
+
 
