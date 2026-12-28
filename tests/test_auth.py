@@ -1,10 +1,11 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.core.config import settings
 
 client = TestClient(app)
 
-PASSWORD = "Demo@12345"
+PASSWORD = settings.seed_password
 
 
 def login(company, email, password=PASSWORD):
