@@ -1,51 +1,106 @@
-# support-copilot: Progress
+﻿# AI Support Copilot — Progress
 
 ## Project
-Multi-company customer support AI (new repo, no old code): cited RAG with
-hybrid search + reranking, order status tool, human approval for refunds,
-auth, tenant isolation, rate limiting, caching, guardrails, PII protection,
-evals, tracing, cost/latency monitoring, tests, Docker, CI/CD, deploy.
 
-## Stack (bina pooche change nahi)
-FastAPI, Pydantic, PostgreSQL + pgvector, SQLAlchemy, Alembic, Redis,
-LangGraph, Ragas, Langfuse, pytest, Ruff, Docker, GitHub Actions, Cloud Run.
-Free tiers only; card/paisa lage to pehle batao. Latest docs check karo.
+Multi-tenant AI customer support backend.
 
-## Plan (20 din, 4-6 hrs/day)
-D1-2 setup + design | D3-5 FastAPI, DB, auth, tenant isolation
-D6-9 RAG | D10 evals | D11-12 Docker, CI, first deploy
-D13-15 agent + approval | D16-17 guardrails
-D18 Redis + Langfuse | D19 testing + README | D20 revision
+Core capabilities:
+- Grounded policy question answering with citations
+- Hybrid retrieval and reranking
+- Order lookup and refund workflows
+- Human approval for refunds
+- Tenant isolation and authentication
+- Guardrails and PII protection
+- Redis caching and rate limiting
+- Observability and evaluation
+- Automated tests and CI
 
-## Teaching rules
-Hinglish, no fluff, code ke saath explanation, expected output + errors,
-confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
+## Technology Stack
+
+FastAPI, Python 3.13, Pydantic, PostgreSQL, pgvector, SQLAlchemy,
+Alembic, Redis, Gemini, LangGraph, FlashRank, Ragas, Langfuse,
+Pytest, Docker Compose, GitHub Actions.
 
 ## Completed
-- Repo + venv setup
-- Requirements, architecture, database design
-- Postgres on port 5434, models, migrations, RLS, isolation tests
 
-## Current step
-Langfuse tracing + Ragas evals. Done: guardrails, PII, Redis rate limit and cache.
+### Foundation
+- Repository and virtual environment
+- Project requirements and architecture
+- PostgreSQL and Redis through Docker Compose
+- SQLAlchemy models and Alembic migrations
+- PostgreSQL Row-Level Security
+- Multi-tenant database isolation
 
-## Decisions
-- Python 3.13: already installed, alag version manage nahi karna
+### RAG
+- Document chunking and ingestion
+- Gemini embeddings (768 dimensions)
+- Vector and keyword retrieval
+- Reciprocal Rank Fusion
+- FlashRank reranking
+- Gemini structured answer generation
+- Citation validation and unknown-answer fallback
 
-## Open decisions
-- Deploy: Cloud Run (card required) vs Render + Neon (free)
-- LLM: Gemini free tier (decided, see docs/ARCHITECTURE.md)
+### Agent and workflows
+- LangGraph support agent
+- Order lookup tool
+- Refund request tool
+- Human approval using LangGraph interrupts
+- Persistent PostgreSQL checkpoints
+- Refund workflow resume through API
 
-## Folder structure
-.gitignore, PROGRESS.md, .venv/ (git mein nahi)
+### Security and infrastructure
+- JWT authentication and role-based access
+- Tenant-aware database access
+- Prompt-injection guardrails
+- PII masking
+- Redis rate limiting
+- Tenant-aware answer caching
+- Langfuse observability integration
 
-## Pending errors
-- Docker engine band tha, hello-world verify karna hai
+### Quality and CI
+- Retrieval evaluation script
+- Ragas evaluation script
+- Automated pytest suite
+- GitHub Actions CI workflow
+- Database migration and seed steps in CI
+- Full local test suite: 38 passed
+- GitHub Actions: succeeded
 
+## Latest Verified Git State
 
+- Branch: main
+- Commit: d02b023
+- Commit message: fix: provision LangGraph checkpoints and mock RAG tests
+- Remote: https://github.com/ronku89/support-copilot
 
+## Current Status
 
+Core backend implementation and automated CI are working.
+Latest local test result: 38 passed.
+Latest GitHub Actions result: succeeded.
 
+## Pending Work
 
+1. Review and improve project documentation.
+2. Verify clean setup from a fresh clone.
+3. Complete deployment using an appropriate free-tier option.
+4. Run and document evaluation results.
+5. Prepare a reproducible end-to-end demo.
+6. Finalize portfolio presentation.
 
+## Important Decisions
 
+- Python 3.13: retain the installed version.
+- Gemini free tier: avoid paid API dependencies without prior approval.
+- PostgreSQL + pgvector: primary persistence and retrieval layer.
+- Redis: cache and rate limiting.
+- Modular monolith: retain current architecture.
+- Synthetic data only: do not use real customer information.
+
+## Working Rules
+
+- Keep the existing technology stack unless a change is discussed first.
+- Prefer direct implementation steps and concise explanations.
+- Validate changes before committing.
+- After milestones: inspect Git status, review diff, run tests, commit and verify push.
+- Do not claim deployment or production readiness until verified.
