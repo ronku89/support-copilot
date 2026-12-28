@@ -130,6 +130,8 @@ class RefundRequest(TenantRow, Base):
         same_tenant_fk("order_id", "orders"),
         same_tenant_fk("requested_by", "users"),
         same_tenant_fk("reviewed_by", "users"),
+        Index("uq_refund_pending", "order_id", unique=True,
+              postgresql_where=text("status = 'pending'")),
         CheckConstraint("status in ('pending','approved','rejected')", name="status"),
     )
 
@@ -140,3 +142,4 @@ class AuditLog(TenantRow, Base):
     action: Mapped[str]
     details: Mapped[dict | None] = mapped_column(JSONB)
     __table_args__ = (same_tenant_fk("user_id", "users"),)
+

@@ -5,6 +5,8 @@ from sqlalchemy import select, text
 from app.db.models import Chunk, Document
 from app.db.session import tenant_session
 from app.rag.embeddings import embed
+from app.rag.reranking import rerank
+
 
 KEYWORD_SQL = text("""
     WITH q AS (
@@ -19,24 +21,53 @@ KEYWORD_SQL = text("""
 
 def rrf(rankings: list[list], k: int = 60) -> list:
     scores = {}
+
     for ranking in rankings:
         for rank, item in enumerate(ranking, 1):
             scores[item] = scores.get(item, 0) + 1 / (k + rank)
+
     return sorted(scores, key=scores.get, reverse=True)
 
 
 def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     vector = embed([question], "RETRIEVAL_QUERY")[0]
-    with tenant_session(tenant_id) as s:
-        by_meaning = s.scalars(
-            select(Chunk.id).order_by(Chunk.embedding.cosine_distance(vector)).limit(20)
+
+    with tenant_session(tenant_id) as session:
+        by_meaning = session.scalars(
+            select(Chunk.id)
+            .order_by(Chunk.embedding.cosine_distance(vector))
+            .limit(20)
         ).all()
-        by_words = s.scalars(KEYWORD_SQL, {"q": question}).all()
-        best = rrf([by_meaning, by_words])[:limit]
-        rows = s.execute(
-            select(Chunk.id, Chunk.content, Chunk.page, Document.title)
+
+        by_words = session.scalars(
+            KEYWORD_SQL, {"q": question}
+        ).all()
+
+        candidates = rrf([by_meaning, by_words])[:20]
+
+        if not candidates:
+            return []
+
+        rows = session.execute(
+            select(
+                Chunk.id,
+                Chunk.content,
+                Chunk.page,
+                Document.title
+            )
             .join(Document, Document.id == Chunk.document_id)
-            .where(Chunk.id.in_(best))
+            .where(Chunk.id.in_(candidates))
         ).all()
-    found = {r.id: {"title": r.title, "page": r.page, "content": r.content} for r in rows}
-    return [found[i] for i in best if i in found]
+
+    found = {
+        row.id: {
+            "title": row.title,
+            "page": row.page,
+            "content": row.content
+        }
+        for row in rows
+    }
+
+    documents = [found[i] for i in candidates if i in found]
+
+    return rerank(question, documents, limit)

@@ -27,7 +27,7 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 - Postgres on port 5434, models, migrations, RLS, isolation tests
 
 ## Current step
-FastAPI app + auth
+LangGraph agent + human approval. Done: reranking, /ask, order and refund tools, 25 tests.
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
@@ -41,6 +41,7 @@ FastAPI app + auth
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
 
 
 
