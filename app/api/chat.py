@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from google.genai import errors
 from pydantic import AfterValidator, BaseModel, Field
 
+from app.observability import observe
 from app.agent.checkpoint import checkpointer
 from app.agent.graph import build_graph, classify
 from app.api.limits import chat_limit
@@ -37,6 +38,7 @@ def ask(body: AskIn, user: User = Depends(chat_limit)):
 
 
 @router.post("/chat")
+@observe(name='chat', capture_input=False, capture_output=False)
 def chat(body: ChatIn, user: User = Depends(chat_limit)):
     with tenant_session(user.tenant_id) as s:
         if body.conversation_id:
@@ -68,5 +70,6 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
             "citations": citations,
             "status": "pending_approval" if "__interrupt__" in result else "done",
             "refund_id": result.get("refund_id") or None}
+
 
 

@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy import select, text
 
+from app.observability import observe
 from app.db.models import Chunk, Document
 from app.db.session import tenant_session
 from app.rag.embeddings import embed
@@ -29,6 +30,7 @@ def rrf(rankings: list[list], k: int = 60) -> list:
     return sorted(scores, key=scores.get, reverse=True)
 
 
+@observe(name='retrieval', capture_input=False, capture_output=False)
 def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     vector = embed([question], "RETRIEVAL_QUERY")[0]
 

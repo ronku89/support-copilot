@@ -4,6 +4,7 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from app.observability import generate, observe
 from app.core.config import settings
 from app.guardrails import SECRETS, redact
 from app.rag.retrieval import search
@@ -36,6 +37,7 @@ class LLMAnswer(BaseModel):
     source_numbers: list[int] = Field(default_factory=list)
 
 
+@observe(name='rag', capture_input=False, capture_output=False)
 def answer_question(tenant_id: UUID, question: str) -> dict:
     sources = search(tenant_id, question)
 
@@ -49,7 +51,7 @@ def answer_question(tenant_id: UUID, question: str) -> dict:
 
     client = genai.Client(api_key=settings.gemini_api_key)
 
-    response = client.models.generate_content(
+    response = generate(client, 'answer',
         model=settings.llm_model,
         contents=f"""
         SOURCE DOCUMENTS:
@@ -93,3 +95,4 @@ def answer_question(tenant_id: UUID, question: str) -> dict:
         "answer": redact(result.answer, SECRETS).strip(),
         "citations": citations
     }
+

@@ -6,6 +6,10 @@ class Settings(BaseSettings):
 
     database_url: str
     app_database_url: str
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    llm_fallback_model: str = "gemini-3.1-flash-lite"
     jwt_secret: str
     redis_url: str = "redis://localhost:6380/0"
 
@@ -20,3 +24,6 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+
