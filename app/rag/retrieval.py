@@ -7,6 +7,7 @@ from app.db.models import Chunk, Document
 from app.db.session import tenant_session
 from app.rag.embeddings import embed
 from app.rag.reranking import rerank
+from app.rag.vector_search import nearest_chunk_ids
 
 
 KEYWORD_SQL = text("""
@@ -35,11 +36,7 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     vector = embed([question], "RETRIEVAL_QUERY")[0]
 
     with tenant_session(tenant_id) as session:
-        by_meaning = session.scalars(
-            select(Chunk.id)
-            .order_by(Chunk.embedding.cosine_distance(vector))
-            .limit(20)
-        ).all()
+        by_meaning = nearest_chunk_ids(session, vector)
 
         by_words = session.scalars(
             KEYWORD_SQL, {"q": question}
@@ -73,3 +70,4 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     documents = [found[i] for i in candidates if i in found]
 
     return rerank(question, documents, limit)
+
