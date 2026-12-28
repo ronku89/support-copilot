@@ -1,0 +1,66 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+PASSWORD = "Demo@12345"
+
+
+def login(company, email, password=PASSWORD):
+    return client.post(
+        "/auth/login",
+        json={
+            "company": company,
+            "email": email,
+            "password": password,
+        },
+    )
+
+
+def test_admin_login_success():
+    response = login("acme", "admin@acme.com")
+
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+    assert response.json()["access_token"]
+
+
+def test_invalid_password():
+    response = login("acme", "admin@acme.com", "wrong-password")
+
+    assert response.status_code == 401
+
+
+def test_invalid_company():
+    response = login("unknown", "admin@acme.com")
+
+    assert response.status_code == 401
+
+
+def test_me_with_valid_token():
+    token = login("acme", "admin@acme.com").json()["access_token"]
+
+    response = client.get(
+        "/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == "admin@acme.com"
+    assert response.json()["role"] == "admin"
+
+
+def test_me_without_token():
+    response = client.get("/me")
+
+    assert response.status_code == 401
+
+
+def test_me_with_invalid_token():
+    response = client.get(
+        "/me",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert response.status_code == 401
