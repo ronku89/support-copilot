@@ -11,6 +11,7 @@ from app.api.deps import require_role
 from app.db.models import Chunk, Document, User
 from app.db.session import tenant_session
 from app.guardrails import is_injection
+from app.rag.cache import invalidate
 from app.rag.chunking import split_text
 from app.rag.embeddings import embed
 
@@ -69,5 +70,7 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
                 for i, ((page, chunk), vector) in enumerate(zip(pieces, vectors))])
     except IntegrityError:
         raise HTTPException(409, "Document already uploaded")
+    invalidate(user.tenant_id)
     return {"id": doc.id, "title": doc.title, "chunks": len(pieces)}
+
 

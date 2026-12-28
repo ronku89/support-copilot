@@ -15,7 +15,7 @@ from app.agent.tools.support import build_support_tools
 from app.core.config import settings
 from app.db.models import AuditLog, RefundRequest, User
 from app.db.session import tenant_session
-from app.rag.answer import answer_question
+from app.rag.cache import cached_answer
 
 
 class State(TypedDict, total=False):
@@ -65,7 +65,7 @@ def call_tool(state: State, name: str, args: dict) -> dict:
 
 
 def policy_node(state: State):
-    return answer_question(UUID(state["tenant_id"]), state["question"])
+    return cached_answer(UUID(state["tenant_id"]), state["question"])
 
 
 def order_node(state: State):
@@ -131,3 +131,4 @@ def build_graph(checkpointer, router=classify):
     for node in ["policy", "order", "approval", "other"]:
         graph.add_edge(node, END)
     return graph.compile(checkpointer=checkpointer)
+

@@ -7,10 +7,10 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app.agent.checkpoint import checkpointer
 from app.agent.graph import build_graph, classify
-from app.api.deps import current_user
+from app.api.limits import chat_limit
 from app.db.models import Conversation, Message, User
 from app.db.session import tenant_session
-from app.rag.answer import answer_question
+from app.rag.cache import cached_answer
 
 from app.guardrails import clean_input
 
@@ -29,15 +29,15 @@ class ChatIn(BaseModel):
 
 
 @router.post("/ask")
-def ask(body: AskIn, user: User = Depends(current_user)):
+def ask(body: AskIn, user: User = Depends(chat_limit)):
     try:
-        return answer_question(user.tenant_id, body.question)
+        return cached_answer(user.tenant_id, body.question)
     except errors.APIError as e:
         raise HTTPException(502, f"AI service error ({e.code})")
 
 
 @router.post("/chat")
-def chat(body: ChatIn, user: User = Depends(current_user)):
+def chat(body: ChatIn, user: User = Depends(chat_limit)):
     with tenant_session(user.tenant_id) as s:
         if body.conversation_id:
             conversation = s.get(Conversation, body.conversation_id)
@@ -68,4 +68,5 @@ def chat(body: ChatIn, user: User = Depends(current_user)):
             "citations": citations,
             "status": "pending_approval" if "__interrupt__" in result else "done",
             "refund_id": result.get("refund_id") or None}
+
 

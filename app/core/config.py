@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     database_url: str
     app_database_url: str
     jwt_secret: str
+    redis_url: str = "redis://localhost:6380/0"
 
     llm_model: str = "gemini-3.5-flash-lite"
     gemini_api_key: str = ""

@@ -27,7 +27,7 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 - Postgres on port 5434, models, migrations, RLS, isolation tests
 
 ## Current step
-Guardrails + PII + rate limiting. Done: agent, /chat, refund approval API.
+Langfuse tracing + Ragas evals. Done: guardrails, PII, Redis rate limit and cache.
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
@@ -41,6 +41,7 @@ Guardrails + PII + rate limiting. Done: agent, /chat, refund approval API.
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
 
 
 
