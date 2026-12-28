@@ -23,9 +23,10 @@ confirm ke baad next step, flaws seedha bolo, interview questions aakhir mein.
 
 ## Completed
 - Repo + venv setup
+- Requirements, architecture, database design
 
 ## Current step
-Database design
+Local Postgres + models + migrations
 
 ## Decisions
 - Python 3.13: already installed, alag version manage nahi karna
@@ -39,4 +40,5 @@ Database design
 
 ## Pending errors
 - Docker engine band tha, hello-world verify karna hai
+
 
