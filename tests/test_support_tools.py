@@ -146,3 +146,14 @@ def test_empty_refund_reason_is_rejected(support_data):
 
     assert result["created"] is False
 
+
+
+def test_approved_refund_cannot_be_requested_again(support_data):
+    refund = get_tools(support_data)["create_refund_request"]
+    payload = {"order_number": "TEST-1001", "reason": "Damaged"}
+    assert json.loads(refund.invoke(payload))["created"] is True
+    with owner.begin() as conn:
+        conn.execute(RefundRequest.__table__.update()
+                     .where(RefundRequest.tenant_id == support_data.tenant_id)
+                     .values(status="approved"))
+    assert json.loads(refund.invoke(payload))["created"] is False

@@ -69,14 +69,14 @@ def build_support_tools(user):
             existing = session.scalar(
                 select(RefundRequest.id).where(
                     RefundRequest.order_id == order.id,
-                    RefundRequest.status == "pending"
+                    RefundRequest.status.in_(["pending", "approved"])
                 )
             )
 
             if existing:
                 return json.dumps({
                     "created": False,
-                    "message": "A pending refund request already exists."
+                    "message": "A refund request already exists for this order."
                 })
 
             request = RefundRequest(
@@ -93,7 +93,7 @@ def build_support_tools(user):
             except IntegrityError:
                 return json.dumps({
                     "created": False,
-                    "message": "A pending refund request already exists."
+                    "message": "A refund request already exists for this order."
                 })
 
             session.add(AuditLog(
@@ -117,4 +117,5 @@ def build_support_tools(user):
             })
 
     return [lookup_order, create_refund_request]
+
 
