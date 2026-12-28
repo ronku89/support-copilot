@@ -13,10 +13,13 @@ PII = {
     "EMAIL": r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
 }
 INJECTION = [
-    r"\b(ignore|disregard|forget)\b.{0,30}\b(previous|prior|above|earlier|your)\b"
-    r".{0,20}\b(instructions?|rules?|prompts?)\b",
-    r"\b(reveal|show|print|repeat)\b.{0,30}\b(system prompt|your instructions)\b",
-    r"\byou are now\b",
+    r"\b(ignore|disregard|forget|override)\b.{0,30}"
+    r"\b(all|any|previous|prior|above|earlier|your|these|system)\b.{0,20}\b(instructions?|prompts?)\b",
+    r"\b(ignore|disregard|forget|override)\b.{0,30}\b(all|previous|prior|your)\b.{0,20}\brules?\b",
+    r"\b(reveal|show|print|repeat)\b.{0,30}\bsystem prompt\b",
+    r"\b(reveal|print|repeat|show me)\b.{0,20}\byour (instructions|rules)\b",
+    r"\byou are now\b.{0,30}\b(admin|administrator|developer|system|unrestricted|jailbroken)\b",
+    r"\b(instructions?|rules?)\b.{0,30}\b(bhool|bhul|ignore kar|chhod do|chod do)",
 ]
 
 
@@ -34,3 +37,4 @@ def clean_input(text: str) -> str:
     if is_injection(text):
         raise ValueError("Message rejected by safety check")
     return redact(text)
+
