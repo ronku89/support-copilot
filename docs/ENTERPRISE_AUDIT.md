@@ -105,3 +105,12 @@ Do not modify verified checkpoint isolation, refund approval authorization, or o
 - Reranker model downloaded and initialized during startup. Langfuse emitted an expected optional-key warning because credentials were intentionally omitted.
 - Runtime test used dummy database credentials. Database-backed operations, Redis operations and end-to-end chat/refund workflows were not tested in this isolated container.
 - Docker build and isolated application startup are verified locally; fresh-clone deployment, CI Docker build, production deployment and dependency scanning remain pending.
+
+### Dependency vulnerability remediation - 2026-12-29
+
+- Updated `fsspec` from `2025.3.0` to `2026.6.0` and `datasets` from `4.0.0` to `5.0.1`.
+- `pip-audit -r requirements.txt` reports one finding: Pillow `13.0.0`, `CVE-2026-137940`.
+- No patched Pillow release is available yet. This finding remains OPEN.
+- `pip-audit -r requirements-runtime.txt`: no known vulnerabilities found.
+- `pip check`, Ruff and full pytest passed after the updates.
+- Remaining action: upgrade Pillow when a fix is released, then rerun scans and tests.
