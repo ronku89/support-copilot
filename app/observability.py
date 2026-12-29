@@ -1,7 +1,7 @@
 import time
 
 from google.genai import errors
-from langfuse import Langfuse, observe
+from langfuse import Langfuse, observe as observe
 
 from app.core.config import settings
 

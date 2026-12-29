@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.graph import Route, build_graph
 from app.db.models import RefundRequest, User
-from test_support_tools import owner, support_data
+from test_support_tools import owner
 
 
 def fake_router(question):

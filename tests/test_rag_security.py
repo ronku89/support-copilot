@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select
-from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import Chunk, Document, Tenant

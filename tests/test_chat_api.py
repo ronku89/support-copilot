@@ -10,7 +10,7 @@ from app.agent.graph import Route
 from app.core.security import create_token
 from app.db.models import Conversation, Message, Order, User
 from app.main import app
-from test_support_tools import owner, support_data
+from test_support_tools import owner
 
 client = TestClient(app)
 
