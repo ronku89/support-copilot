@@ -20,7 +20,7 @@ def login(company, email, password=PASSWORD):
 
 
 def test_admin_login_success():
-    response = login("acme", "admin@acme.com")
+    response = login("asteron", "admin@asteron.com")
 
     assert response.status_code == 200
     assert response.json()["token_type"] == "bearer"
@@ -28,19 +28,19 @@ def test_admin_login_success():
 
 
 def test_invalid_password():
-    response = login("acme", "admin@acme.com", "wrong-password")
+    response = login("asteron", "admin@asteron.com", "wrong-password")
 
     assert response.status_code == 401
 
 
 def test_invalid_company():
-    response = login("unknown", "admin@acme.com")
+    response = login("unknown", "admin@asteron.com")
 
     assert response.status_code == 401
 
 
 def test_me_with_valid_token():
-    token = login("acme", "admin@acme.com").json()["access_token"]
+    token = login("asteron", "admin@asteron.com").json()["access_token"]
 
     response = client.get(
         "/me",
@@ -48,7 +48,7 @@ def test_me_with_valid_token():
     )
 
     assert response.status_code == 200
-    assert response.json()["email"] == "admin@acme.com"
+    assert response.json()["email"] == "admin@asteron.com"
     assert response.json()["role"] == "admin"
 
 
@@ -74,7 +74,7 @@ def test_login_rate_limit_uses_client_ip(monkeypatch):
         lambda ip, company, email: captured.append((ip, company, email)),
     )
 
-    response = login("unknown", "admin@acme.com", "wrong-password")
+    response = login("unknown", "admin@asteron.com", "wrong-password")
 
     assert response.status_code == 401
-    assert captured == [("testclient", "unknown", "admin@acme.com")]
+    assert captured == [("testclient", "unknown", "admin@asteron.com")]

@@ -7,3 +7,10 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 data/reranker/
+
+# Local database backups
+backups/
+*.dump
+
+# Temporary backup files
+*.bak

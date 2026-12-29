@@ -5,7 +5,7 @@ from decimal import Decimal
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint, Computed, DateTime, ForeignKey, ForeignKeyConstraint,
-    Index, MetaData, Numeric, Text, UniqueConstraint, func, text,
+    Index, Integer, MetaData, Numeric, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -82,6 +82,103 @@ class Order(TenantRow, Base):
     )
 
 
+class OrderItem(TenantRow, Base):
+    """Snapshot of a product purchased in an order."""
+    __tablename__ = "order_items"
+
+    order_id: Mapped[uuid.UUID]
+    product_name: Mapped[str]
+    sku: Mapped[str | None]
+    quantity: Mapped[int]
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    line_total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(server_default="USD")
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "order_id", "id"),
+        same_tenant_fk("order_id", "orders"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_price >= 0", name="unit_price_nonnegative"),
+        CheckConstraint("line_total >= 0", name="line_total_nonnegative"),
+    )
+
+
+class Shipment(TenantRow, Base):
+    """A shipment associated with an order."""
+    __tablename__ = "shipments"
+
+    order_id: Mapped[uuid.UUID]
+    carrier: Mapped[str | None]
+    tracking_number: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    estimated_delivery_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "order_id", "id"),
+        same_tenant_fk("order_id", "orders"),
+        CheckConstraint(
+            "status in ('pending','shipped','in_transit','delivered',"
+            "'exception','cancelled')",
+            name="status",
+        ),
+    )
+
+
+class ShipmentItem(TenantRow, Base):
+    """Connects shipped quantities to individual order items."""
+    __tablename__ = "shipment_items"
+
+    order_id: Mapped[uuid.UUID]
+    shipment_id: Mapped[uuid.UUID]
+    order_item_id: Mapped[uuid.UUID]
+    shipped_quantity: Mapped[int]
+    delivered_quantity: Mapped[int] = mapped_column(
+        Integer, server_default=text("0")
+    )
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "shipment_id", "order_item_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "order_id", "shipment_id"],
+            ["shipments.tenant_id", "shipments.order_id", "shipments.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "order_id", "order_item_id"],
+            ["order_items.tenant_id", "order_items.order_id", "order_items.id"],
+        ),
+        CheckConstraint("shipped_quantity > 0", name="shipped_quantity_positive"),
+        CheckConstraint(
+            "delivered_quantity >= 0 AND delivered_quantity <= shipped_quantity",
+            name="delivered_quantity_valid",
+        ),
+    )
+
+
+class ShipmentEvent(TenantRow, Base):
+    """Tracking history for a shipment."""
+    __tablename__ = "shipment_events"
+
+    shipment_id: Mapped[uuid.UUID]
+    event_type: Mapped[str]
+    description: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None]
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        same_tenant_fk("shipment_id", "shipments"),
+        Index("ix_shipment_events_tenant_shipment_time",
+              "tenant_id", "shipment_id", "occurred_at"),
+    )
+
+
 class Document(TenantRow, Base):
     __tablename__ = "documents"
     title: Mapped[str]
@@ -155,6 +252,3 @@ class AuditLog(TenantRow, Base):
     action: Mapped[str]
     details: Mapped[dict | None] = mapped_column(JSONB)
     __table_args__ = (same_tenant_fk("user_id", "users"),)
-
-
-

@@ -96,3 +96,30 @@ def test_missing_refund_returns_lookup_error(support_data):
             agent_id,
             True,
         )
+from app.agent import graph as graph_module
+
+
+def test_graph_routes_using_rewritten_question(monkeypatch):
+    received = []
+
+    def fake_rewrite(question, history):
+        assert question == "What about this?"
+        assert history == [{"role": "user", "content": "Where is order TEST-1003?"}]
+        return "What is the status of order TEST-1003?"
+
+    def capture_router(question):
+        received.append(question)
+        return Route(intent="other", order_number="", reason="")
+
+    monkeypatch.setattr(graph_module, "rewrite_question", fake_rewrite)
+
+    graph = build_graph(InMemorySaver(), router=capture_router)
+    graph.invoke(
+        {
+            "question": "What about this?",
+            "history": [{"role": "user", "content": "Where is order TEST-1003?"}],
+        },
+        {"configurable": {"thread_id": str(uuid4())}},
+    )
+
+    assert received == ["What is the status of order TEST-1003?"]

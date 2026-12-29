@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from google.genai import errors
 from pydantic import AfterValidator, BaseModel, Field
+from sqlalchemy import select
 
 from app.observability import observe
 from app.agent.checkpoint import checkpointer, register_checkpoint_thread
@@ -50,6 +51,22 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
             s.add(conversation)
             s.flush()
         conversation_id = conversation.id
+
+        previous_messages = s.scalars(
+            select(Message)
+            .where(
+                Message.tenant_id == user.tenant_id,
+                Message.conversation_id == conversation_id,
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(10)
+        ).all()
+
+        history = [
+            {"role": message.role, "content": message.content}
+            for message in reversed(previous_messages)
+        ]
+
         s.add(
             Message(
                 tenant_id=user.tenant_id,
@@ -64,6 +81,7 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
     config = {"configurable": {"thread_id": thread_id}}
     state = {
         "question": body.message,
+        "history": history,
         "user_id": str(user.id),
         "tenant_id": str(user.tenant_id),
         "role": user.role,

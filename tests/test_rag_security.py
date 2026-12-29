@@ -4,9 +4,11 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.db.models import Chunk, Document, Tenant
+from app.core.security import hasher
+from app.db.models import Chunk, Document, Tenant, User
 from app.db.session import tenant_session
 from app.main import app
 from app.rag.answer import LLMAnswer
@@ -16,22 +18,93 @@ owner = create_engine(settings.database_url)
 
 
 def login(company: str) -> str:
-    response = client.post("/auth/login", json={
-        "company": company,
-        "email": f"admin@{company}.com",
-        "password": settings.seed_password,
-    })
+    response = client.post(
+        "/auth/login",
+        json={
+            "company": company,
+            "email": f"admin@{company}.test",
+            "password": settings.seed_password,
+        },
+    )
     assert response.status_code == 200, response.text
     return response.json()["access_token"]
 
 
 @pytest.fixture
-def globex_policy():
-    with owner.connect() as conn:
-        tenant_id = conn.execute(
-            select(Tenant.id).where(Tenant.slug == "globex")
-        ).scalar_one()
+def test_tenants():
+    primary_id = uuid4()
+    other_id = uuid4()
 
+    primary_slug = f"test-{primary_id.hex}"
+    other_slug = f"test-{other_id.hex}"
+
+    password_hash = hasher.hash(settings.seed_password)
+
+    with Session(owner) as session, session.begin():
+        session.add_all([
+            Tenant(
+                id=primary_id,
+                name="Test Retailer",
+                slug=primary_slug,
+                refund_window_days=7,
+            ),
+            Tenant(
+                id=other_id,
+                name="Other Retailer",
+                slug=other_slug,
+                refund_window_days=7,
+            ),
+        ])
+        session.flush()
+
+        session.add_all([
+            User(
+                tenant_id=primary_id,
+                email=f"admin@{primary_slug}.test",
+                password_hash=password_hash,
+                role="admin",
+            ),
+            User(
+                tenant_id=other_id,
+                email=f"admin@{other_slug}.test",
+                password_hash=password_hash,
+                role="admin",
+            ),
+        ])
+
+    yield {
+        "primary_id": primary_id,
+        "other_id": other_id,
+        "primary_slug": primary_slug,
+        "other_slug": other_slug,
+    }
+
+    with owner.begin() as conn:
+        conn.execute(
+            delete(Chunk).where(
+                Chunk.tenant_id.in_([primary_id, other_id])
+            )
+        )
+        conn.execute(
+            delete(Document).where(
+                Document.tenant_id.in_([primary_id, other_id])
+            )
+        )
+        conn.execute(
+            delete(User).where(
+                User.tenant_id.in_([primary_id, other_id])
+            )
+        )
+        conn.execute(
+            delete(Tenant).where(
+                Tenant.id.in_([primary_id, other_id])
+            )
+        )
+
+
+@pytest.fixture
+def other_tenant_policy(test_tenants):
+    tenant_id = test_tenants["other_id"]
     document_id = uuid4()
     chunk_id = uuid4()
 
@@ -39,7 +112,7 @@ def globex_policy():
         session.add(Document(
             id=document_id,
             tenant_id=tenant_id,
-            title="globex_refund_policy.md",
+            title="other_retailer_refund_policy.md",
             content_hash=f"test-{uuid4().hex}",
             status="ready",
         ))
@@ -51,7 +124,7 @@ def globex_policy():
             document_id=document_id,
             chunk_index=0,
             page=1,
-            content="Globex refunds are issued as store credit only.",
+            content="Other retailer refunds are issued as store credit only.",
             embedding=[0.01] * 768,
         ))
 
@@ -96,7 +169,11 @@ def test_ask_requires_authentication():
     assert response.status_code == 401
 
 
-def test_acme_cannot_retrieve_globex_policy(monkeypatch, globex_policy):
+def test_tenant_cannot_retrieve_another_tenant_policy(
+    monkeypatch,
+    test_tenants,
+    other_tenant_policy,
+):
     mock_gemini(
         monkeypatch,
         found=True,
@@ -104,7 +181,7 @@ def test_acme_cannot_retrieve_globex_policy(monkeypatch, globex_policy):
         source_numbers=[1],
     )
 
-    token = login("acme")
+    token = login(test_tenants["primary_slug"])
 
     response = client.post(
         "/ask",
@@ -115,12 +192,15 @@ def test_acme_cannot_retrieve_globex_policy(monkeypatch, globex_policy):
     assert response.status_code == 200, response.text
     result = response.json()
 
-    assert "globex_refund_policy.md" not in [
+    assert "other_retailer_refund_policy.md" not in [
         citation["title"] for citation in result["citations"]
     ]
 
 
-def test_unknown_question_returns_no_citations(monkeypatch):
+def test_unknown_question_returns_no_citations(
+    monkeypatch,
+    test_tenants,
+):
     mock_gemini(
         monkeypatch,
         found=False,
@@ -128,7 +208,7 @@ def test_unknown_question_returns_no_citations(monkeypatch):
         source_numbers=[],
     )
 
-    token = login("acme")
+    token = login(test_tenants["primary_slug"])
 
     response = client.post(
         "/ask",
@@ -143,13 +223,12 @@ def test_unknown_question_returns_no_citations(monkeypatch):
     assert result["answer"] == "I don't know based on the company documents."
 
 
-def test_document_upload_redacts_pii_before_embedding_and_storage(monkeypatch):
-
-    token = login("acme")
-    with owner.connect() as conn:
-        tenant_id = conn.execute(
-            select(Tenant.id).where(Tenant.slug == "acme")
-        ).scalar_one()
+def test_document_upload_redacts_pii_before_embedding_and_storage(
+    monkeypatch,
+    test_tenants,
+):
+    token = login(test_tenants["primary_slug"])
+    tenant_id = test_tenants["primary_id"]
 
     embedded_text = []
 

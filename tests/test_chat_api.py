@@ -298,3 +298,69 @@ def test_wrong_refund_id_cannot_resume_checkpoint(people, support_data, monkeypa
     )
 
     assert response.status_code == 403
+def test_chat_reuses_history_within_same_conversation(people, monkeypatch):
+    customer, _ = people
+    received_history = []
+
+    monkeypatch.setattr(
+        "app.api.chat.classify",
+        lambda q: Route(intent="other", order_number="", reason=""),
+    )
+
+    def fake_rewrite(question, history):
+        received_history.append((question, history))
+        return question
+
+    monkeypatch.setattr(
+        "app.agent.graph.rewrite_question",
+        fake_rewrite,
+    )
+
+    first = client.post("/chat", headers=customer, json={"message": "Hello there"})
+    assert first.status_code == 200, first.text
+    conversation_id = first.json()["conversation_id"]
+
+    second = client.post(
+        "/chat",
+        headers=customer,
+        json={
+            "message": "Tell me more about that",
+            "conversation_id": conversation_id,
+        },
+    )
+    assert second.status_code == 200, second.text
+
+    assert len(received_history) == 2
+    assert received_history[0] == ("Hello there", [])
+    assert received_history[1][0] == "Tell me more about that"
+    assert received_history[1][1][0] == {
+        "role": "user",
+        "content": "Hello there",
+    }
+    assert received_history[1][1][1]["role"] == "assistant"
+def test_new_conversation_does_not_receive_previous_history(people, monkeypatch):
+    customer, _ = people
+    received_history = []
+
+    monkeypatch.setattr(
+        "app.api.chat.classify",
+        lambda q: Route(intent="other", order_number="", reason=""),
+    )
+
+    def fake_rewrite(question, history):
+        received_history.append(history)
+        return question
+
+    monkeypatch.setattr(
+        "app.agent.graph.rewrite_question",
+        fake_rewrite,
+    )
+
+    first = client.post("/chat", headers=customer, json={"message": "First conversation"})
+    assert first.status_code == 200, first.text
+
+    second = client.post("/chat", headers=customer, json={"message": "New conversation"})
+    assert second.status_code == 200, second.text
+
+    assert received_history == [[], []]
+    assert first.json()["conversation_id"] != second.json()["conversation_id"]

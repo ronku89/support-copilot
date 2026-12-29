@@ -14,9 +14,22 @@ def register_checkpoint_thread(tenant_id: UUID, thread_id: str) -> None:
             text("""
                 INSERT INTO checkpoint_thread_owners (thread_id, tenant_id)
                 VALUES (:thread_id, :tenant_id)
+                ON CONFLICT (thread_id) DO NOTHING
             """),
             {"thread_id": thread_id, "tenant_id": tenant_id},
         )
+
+        owner = session.execute(
+            text("""
+                SELECT tenant_id
+                FROM checkpoint_thread_owners
+                WHERE thread_id = :thread_id
+            """),
+            {"thread_id": thread_id},
+        ).scalar_one_or_none()
+
+        if owner != tenant_id:
+            raise PermissionError("Checkpoint thread ownership mismatch")
 
 
 @contextmanager

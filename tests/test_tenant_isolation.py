@@ -129,3 +129,47 @@ def test_checkpoint_data_is_tenant_isolated(two_tenants):
                 text("DELETE FROM checkpoints WHERE thread_id = :tid"),
                 {"tid": legacy_thread_id},
             )
+
+
+def test_same_tenant_can_register_checkpoint_thread_twice(two_tenants):
+    a, _ = two_tenants
+    thread_id = f"repeat-test-{uuid4()}"
+
+    try:
+        register_checkpoint_thread(a, thread_id)
+        register_checkpoint_thread(a, thread_id)
+
+        with owner.begin() as conn:
+            count = conn.execute(
+                text("""
+                    SELECT COUNT(*)
+                    FROM checkpoint_thread_owners
+                    WHERE thread_id = :tid AND tenant_id = :tenant_id
+                """),
+                {"tid": thread_id, "tenant_id": a},
+            ).scalar_one()
+
+        assert count == 1
+    finally:
+        with owner.begin() as conn:
+            conn.execute(
+                text("DELETE FROM checkpoint_thread_owners WHERE thread_id = :tid"),
+                {"tid": thread_id},
+            )
+
+
+def test_other_tenant_cannot_claim_existing_checkpoint_thread(two_tenants):
+    a, b = two_tenants
+    thread_id = f"ownership-test-{uuid4()}"
+
+    try:
+        register_checkpoint_thread(a, thread_id)
+
+        with pytest.raises(PermissionError, match="ownership mismatch"):
+            register_checkpoint_thread(b, thread_id)
+    finally:
+        with owner.begin() as conn:
+            conn.execute(
+                text("DELETE FROM checkpoint_thread_owners WHERE thread_id = :tid"),
+                {"tid": thread_id},
+            )
