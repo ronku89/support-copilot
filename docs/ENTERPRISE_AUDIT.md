@@ -139,3 +139,13 @@ Do not modify verified checkpoint isolation, refund approval authorization, or o
 - Ruff: passed.
 - `git diff --check`: passed.
 - External log aggregation, retention, alerting and production log behavior remain unverified.
+
+### CI dependency audit and Docker build — 2026-12-29
+
+- Extended GitHub Actions CI with a dependency vulnerability audit using `pip-audit`.
+- Added a narrow exception for the currently known Pillow `CVE-2026-137940`; all other reported vulnerabilities fail the audit step.
+- Added Docker image build verification to CI using the project Dockerfile.
+- Local dependency audit passed: no known vulnerabilities found, one documented vulnerability ignored.
+- Local Docker build passed: `support-copilot:ci`.
+- GitHub Actions execution has not yet been observed; CI workflow behavior on the hosted runner remains unverified.
+- Pillow CVE remains OPEN and must be rechecked when a patched release becomes available.
