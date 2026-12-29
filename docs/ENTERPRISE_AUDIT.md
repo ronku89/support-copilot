@@ -126,3 +126,16 @@ Do not modify verified checkpoint isolation, refund approval authorization, or o
 - Focused retry/embedding tests passed; full test suite passed: 75 tests.
 - Ruff passed across `app` and `tests`; `git diff --check` passed after whitespace cleanup.
 - Live Gemini timeout behavior and live API retry behavior have not been integration-tested; current evidence is SDK configuration inspection and mocked tests.
+
+### Request correlation and exception logging — 2026-12-29
+
+- Added server-generated UUID request IDs for incoming HTTP requests.
+- Every response includes the `X-Request-ID` header. Client-supplied IDs are not trusted.
+- Added request completion logs with HTTP method, path and response status.
+- Added request ID context to Python log records through a logging filter.
+- Unhandled request exceptions are logged with stack traces; client responses return a generic 500 message and request ID without exposing exception details.
+- Added regression tests for generated IDs, uniqueness, and exception logging/redaction.
+- Full pytest: 78 passed.
+- Ruff: passed.
+- `git diff --check`: passed.
+- External log aggregation, retention, alerting and production log behavior remain unverified.
