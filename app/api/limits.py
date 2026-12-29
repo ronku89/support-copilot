@@ -1,10 +1,11 @@
 import hashlib
 import logging
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from redis.exceptions import RedisError
 
 from app.api.deps import current_user
+from app.core.config import settings
 from app.core.redis import client
 from app.db.models import User
 
@@ -33,6 +34,17 @@ def check_limit(key: str, limit: int, window: int = 60) -> None:
         )
 
 
+def get_client_ip(request: Request) -> str:
+    hops = settings.trusted_proxy_hops
+    if hops > 0:
+        header = ",".join(request.headers.getlist("x-forwarded-for"))
+        forwarded = [part.strip() for part in header.split(",") if part.strip()]
+        # count from the right: entries on the left can be faked by the caller
+        if len(forwarded) >= hops:
+            return forwarded[-hops]
+    return request.client.host if request.client else "unknown"
+
+
 def check_login_limits(client_ip: str, company: str, email: str) -> None:
     normalized_ip = client_ip or "unknown"
     normalized_company = company.strip().lower()
@@ -49,3 +61,4 @@ def check_login_limits(client_ip: str, company: str, email: str) -> None:
 def chat_limit(user: User = Depends(current_user)) -> User:
     check_limit(f"chat:{user.id}", 20)
     return user
+

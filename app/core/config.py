@@ -20,10 +20,12 @@ class Settings(BaseSettings):
     reranker_model: str = "ms-marco-MiniLM-L-12-v2"
 
     token_minutes: int = 30
+    trusted_proxy_hops: int = 0
     seed_password: str = ""
 
 
 settings = Settings()
+
 
 
 

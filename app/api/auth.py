@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import current_user
-from app.api.limits import check_login_limits
+from app.api.limits import check_login_limits, get_client_ip
 from app.core.security import DUMMY_HASH, create_token, hasher
 from app.db.models import Tenant, User
 from app.db.session import SessionLocal, tenant_session
@@ -19,7 +19,7 @@ class LoginIn(BaseModel):
 
 @router.post("/auth/login")
 def login(body: LoginIn, request: Request):
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     check_login_limits(client_ip, body.company, body.email)
 
     with SessionLocal() as session:
@@ -47,3 +47,4 @@ def login(body: LoginIn, request: Request):
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return {"email": user.email, "role": user.role, "tenant_id": user.tenant_id}
+
