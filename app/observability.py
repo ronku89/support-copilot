@@ -1,11 +1,20 @@
 import time
 
-from google.genai import errors
+from google import genai
+from google.genai import errors, types
 from langfuse import Langfuse, observe as observe
 
 from app.core.config import settings
 
 RETRYABLE = {429, 500, 503}
+GEMINI_TIMEOUT_MS = 30_000
+
+
+def create_client():
+    return genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS),
+    )
 
 langfuse = Langfuse(
     public_key=settings.langfuse_public_key,

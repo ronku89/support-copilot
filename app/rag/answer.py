@@ -1,13 +1,15 @@
 from uuid import UUID
 
-from google import genai
+from google import genai as _genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.observability import generate, observe
+from app.observability import create_client, generate, observe
 from app.core.config import settings
 from app.guardrails import redact
 from app.rag.retrieval import search
+
+genai = _genai
 
 
 SYSTEM = """
@@ -49,7 +51,7 @@ def answer_question(tenant_id: UUID, question: str) -> dict:
         for i, s in enumerate(sources, 1)
     )
 
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = create_client()
 
     response = generate(client, 'answer',
         model=settings.llm_model,
@@ -95,4 +97,3 @@ def answer_question(tenant_id: UUID, question: str) -> dict:
         "answer": redact(result.answer).strip(),
         "citations": citations
     }
-

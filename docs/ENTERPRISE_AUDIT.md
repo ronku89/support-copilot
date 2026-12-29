@@ -114,3 +114,15 @@ Do not modify verified checkpoint isolation, refund approval authorization, or o
 - `pip-audit -r requirements-runtime.txt`: no known vulnerabilities found.
 - `pip check`, Ruff and full pytest passed after the updates.
 - Remaining action: upgrade Pillow when a fix is released, then rerun scans and tests.
+
+### Gemini reliability improvements — 2026-12-29
+
+- Added a shared Gemini client factory with an explicit 30-second HTTP timeout using the installed `google-genai` SDK.
+- Applied the shared client to routing, RAG answer generation and embedding calls.
+- Preserved existing generation retry behavior: transient API errors (429, 500, 503), primary-model retries and configured fallback model.
+- Added embedding retries for transient API errors (429, 500, 503), with a maximum of three attempts and exponential backoff (1s, 2s).
+- Non-retryable embedding API errors are raised immediately.
+- Added tests for successful embedding retry and non-retryable error handling.
+- Focused retry/embedding tests passed; full test suite passed: 75 tests.
+- Ruff passed across `app` and `tests`; `git diff --check` passed after whitespace cleanup.
+- Live Gemini timeout behavior and live API retry behavior have not been integration-tested; current evidence is SDK configuration inspection and mocked tests.
