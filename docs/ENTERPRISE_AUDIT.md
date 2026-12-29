@@ -95,3 +95,13 @@ Do not modify verified checkpoint isolation, refund approval authorization, or o
 - This is a local code, database-configuration and test-evidence review, not a production penetration test or deployment certification.
 - Docker build/runtime, fresh-clone setup, latest CI run, dependency scanning, end-to-end latency benchmark, and production deployment remain unverified.
 - Preserve previously verified tenant isolation, checkpoint authorization, refund workflow and privacy controls unless a concrete regression or new requirement justifies changes.
+
+### Docker image and isolated runtime verification — 2026-12-29
+- Local Docker image `support-copilot:audit` built successfully from the project Dockerfile.
+- Image inspection confirmed non-root `appuser`, `/app` working directory, Uvicorn startup command and configured Docker healthcheck.
+- Started a separate audit container on the existing Compose network using port `127.0.0.1:8001`. Existing application, PostgreSQL, Redis containers and volumes were not modified.
+- Container reached Docker `healthy` status; Uvicorn startup completed and `/health` returned HTTP 200 with `{"status":"ok"}`.
+- `/openapi.json` loaded successfully and exposed all eight expected routes.
+- Reranker model downloaded and initialized during startup. Langfuse emitted an expected optional-key warning because credentials were intentionally omitted.
+- Runtime test used dummy database credentials. Database-backed operations, Redis operations and end-to-end chat/refund workflows were not tested in this isolated container.
+- Docker build and isolated application startup are verified locally; fresh-clone deployment, CI Docker build, production deployment and dependency scanning remain pending.
