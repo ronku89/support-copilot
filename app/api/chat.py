@@ -6,7 +6,7 @@ from google.genai import errors
 from pydantic import AfterValidator, BaseModel, Field
 
 from app.observability import observe
-from app.agent.checkpoint import checkpointer
+from app.agent.checkpoint import checkpointer, register_checkpoint_thread
 from app.agent.graph import build_graph, classify
 from app.api.limits import chat_limit
 from app.db.models import Conversation, Message, User
@@ -38,7 +38,7 @@ def ask(body: AskIn, user: User = Depends(chat_limit)):
 
 
 @router.post("/chat")
-@observe(name='chat', capture_input=False, capture_output=False)
+@observe(name="chat", capture_input=False, capture_output=False)
 def chat(body: ChatIn, user: User = Depends(chat_limit)):
     with tenant_session(user.tenant_id) as s:
         if body.conversation_id:
@@ -50,26 +50,45 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
             s.add(conversation)
             s.flush()
         conversation_id = conversation.id
-        s.add(Message(tenant_id=user.tenant_id, conversation_id=conversation_id,
-                      role="user", content=body.message))
+        s.add(
+            Message(
+                tenant_id=user.tenant_id,
+                conversation_id=conversation_id,
+                role="user",
+                content=body.message,
+            )
+        )
 
-    config = {"configurable": {"thread_id": str(uuid4())}}
-    state = {"question": body.message, "user_id": str(user.id),
-             "tenant_id": str(user.tenant_id), "role": user.role}
+    thread_id = str(uuid4())
+    register_checkpoint_thread(user.tenant_id, thread_id)
+    config = {"configurable": {"thread_id": thread_id}}
+    state = {
+        "question": body.message,
+        "user_id": str(user.id),
+        "tenant_id": str(user.tenant_id),
+        "role": user.role,
+    }
     try:
-        with checkpointer() as saver:
+        with checkpointer(user.tenant_id) as saver:
             result = build_graph(saver, router=classify).invoke(state, config)
     except errors.APIError as e:
         raise HTTPException(502, f"AI service error ({e.code})")
 
     citations = result.get("citations", [])
     with tenant_session(user.tenant_id) as s:
-        s.add(Message(tenant_id=user.tenant_id, conversation_id=conversation_id,
-                      role="assistant", content=result["answer"], citations=citations))
-    return {"conversation_id": conversation_id, "answer": result["answer"],
-            "citations": citations,
-            "status": "pending_approval" if "__interrupt__" in result else "done",
-            "refund_id": result.get("refund_id") or None}
-
-
-
+        s.add(
+            Message(
+                tenant_id=user.tenant_id,
+                conversation_id=conversation_id,
+                role="assistant",
+                content=result["answer"],
+                citations=citations,
+            )
+        )
+    return {
+        "conversation_id": conversation_id,
+        "answer": result["answer"],
+        "citations": citations,
+        "status": "pending_approval" if "__interrupt__" in result else "done",
+        "refund_id": result.get("refund_id") or None,
+    }
