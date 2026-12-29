@@ -18,13 +18,17 @@ def check_limit(key: str, limit: int, window: int = 60) -> None:
         pipe.incr(f"rl:{key}")
         count = pipe.execute()[1]
     except RedisError:
-        logger.warning("Redis down, rate limit skipped")
-        return
+        logger.exception("Redis unavailable; rate-limit check failed")
+        raise HTTPException(
+            status_code=503,
+            detail="Rate limiting service temporarily unavailable",
+            headers={"Retry-After": str(window)},
+        ) from None
 
     if count > limit:
         raise HTTPException(
-            429,
-            "Too many requests",
+            status_code=429,
+            detail="Too many requests",
             headers={"Retry-After": str(window)},
         )
 
@@ -35,9 +39,7 @@ def check_login_limits(client_ip: str, company: str, email: str) -> None:
     normalized_email = email.strip().lower()
 
     ip_hash = hashlib.sha256(normalized_ip.encode()).hexdigest()
-    account_identity = (
-        f"{normalized_ip}\0{normalized_company}\0{normalized_email}"
-    )
+    account_identity = f"{normalized_company}\0{normalized_email}"
     account_hash = hashlib.sha256(account_identity.encode()).hexdigest()
 
     check_limit(f"login:ip:{ip_hash}", 30)

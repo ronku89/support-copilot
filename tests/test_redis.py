@@ -61,3 +61,45 @@ def test_login_limits_have_separate_ip_and_account_scopes(monkeypatch):
     # Redis keys do not expose raw IP/email values.
     assert "203.0.113.10" not in calls[0][0]
     assert "USER@acme.com" not in calls[1][0]
+
+def test_account_limit_is_shared_across_different_ips(monkeypatch):
+    from app.api import limits
+
+    calls = []
+
+    def fake_check_limit(key, limit, window=60):
+        calls.append((key, limit, window))
+
+    monkeypatch.setattr(limits, "check_limit", fake_check_limit)
+
+    limits.check_login_limits("203.0.113.10", "Acme", "USER@acme.com")
+    limits.check_login_limits("198.51.100.20", "ACME", "user@ACME.com")
+
+    assert calls[0][0] != calls[2][0]  # Different IP counters
+    assert calls[1][0] == calls[3][0]  # Same account counter
+    assert calls[1][1] == calls[3][1] == 5
+
+
+def test_rate_limit_fails_closed_when_redis_is_unavailable(monkeypatch):
+    from app.api import limits
+    from redis.exceptions import RedisError
+
+    class BrokenPipeline:
+        def set(self, *args, **kwargs):
+            return self
+
+        def incr(self, *args, **kwargs):
+            return self
+
+        def execute(self):
+            raise RedisError("Redis unavailable")
+
+    monkeypatch.setattr(
+        limits.client, "pipeline", lambda: BrokenPipeline()
+    )
+
+    with pytest.raises(HTTPException) as error:
+        limits.check_limit(f"test:{uuid4()}", 5)
+
+    assert error.value.status_code == 503
+    assert error.value.headers["Retry-After"] == "60"
