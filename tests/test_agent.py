@@ -11,7 +11,7 @@ from test_support_tools import owner, support_data
 
 
 def fake_router(question):
-    return Route(intent="refund", order_number="TEST-1001", reason="Damaged")
+    return Route(intent="refund", order_number="TEST-1003", reason="Damaged")
 
 
 def start_refund(user):

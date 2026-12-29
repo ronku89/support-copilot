@@ -1,13 +1,14 @@
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.agent.graph import Route
 from app.core.security import create_token
-from app.db.models import Conversation, Message, User
+from app.db.models import Conversation, Message, Order, User
 from app.main import app
 from test_support_tools import owner, support_data
 
@@ -18,6 +19,11 @@ client = TestClient(app)
 def people(support_data, monkeypatch):
     monkeypatch.setattr("app.api.chat.classify", lambda q: Route(
         intent="refund", order_number="TEST-1001", reason="Damaged"))
+
+    with Session(owner) as s, s.begin():
+        order = s.scalar(select(Order).where(Order.order_number == "TEST-1001"))
+        order.status = "delivered"
+        order.delivered_at = datetime.now(timezone.utc) - timedelta(days=2)
     agent_id = uuid4()
     with Session(owner) as s, s.begin():
         s.add(User(id=agent_id, tenant_id=support_data.tenant_id,

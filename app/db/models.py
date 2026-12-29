@@ -43,6 +43,15 @@ class Tenant(Row, Base):
     __tablename__ = "tenants"
     name: Mapped[str]
     slug: Mapped[str] = mapped_column(unique=True)
+    refund_window_days: Mapped[int] = mapped_column(
+        default=7, server_default=text("7")
+    )
+    __table_args__ = (
+        CheckConstraint(
+            "refund_window_days BETWEEN 1 AND 365",
+            name="refund_window_days",
+        ),
+    )
 
 
 class User(TenantRow, Base):
@@ -62,6 +71,9 @@ class Order(TenantRow, Base):
     customer_id: Mapped[uuid.UUID]
     order_number: Mapped[str]
     status: Mapped[str]
+    delivered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
