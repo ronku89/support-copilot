@@ -137,6 +137,11 @@ def support_data():
         id=customer_id,
         tenant_id=tenant_id,
         role="customer",
+        other_user=SimpleNamespace(
+            id=other_tenant_customer_id,
+            tenant_id=other_tenant_id,
+            role="customer",
+        ),
     )
 
     yield user

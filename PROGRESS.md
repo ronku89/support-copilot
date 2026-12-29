@@ -63,8 +63,8 @@ Pytest, Docker Compose, GitHub Actions.
 - Automated pytest suite
 - GitHub Actions CI workflow
 - Database migration and seed steps in CI
-- Full local test suite: 38 passed
-- GitHub Actions: succeeded
+- Full local test suite: 68 passed (2026-12-29)
+- GitHub Actions: previously succeeded; not rerun after latest changes
 
 ## Latest Verified Git State
 
@@ -76,8 +76,8 @@ Pytest, Docker Compose, GitHub Actions.
 ## Current Status
 
 Core backend implementation and automated CI are working.
-Latest local test result: 38 passed.
-Latest GitHub Actions result: succeeded.
+Latest local test result: 68 passed (2026-12-29).
+Last recorded GitHub Actions result: succeeded before latest changes; rerun pending.
 
 ## Pending Work
 

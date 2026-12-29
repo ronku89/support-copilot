@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import require_role
 from app.db.models import Chunk, Document, User
 from app.db.session import tenant_session
-from app.guardrails import is_injection
+from app.guardrails import is_injection, redact
 from app.rag.cache import invalidate
 from app.rag.chunking import split_text
 from app.rag.embeddings import embed
@@ -38,9 +38,15 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 2 MB")
-    pieces = [(page, chunk)
-              for page, text in read_pages(file.filename or "", data)
-              for chunk in split_text(text)]
+    pages = [
+        (page, redact(text))
+        for page, text in read_pages(file.filename or "", data)
+    ]
+    pieces = [
+        (page, chunk)
+        for page, text in pages
+        for chunk in split_text(text)
+    ]
     if not pieces:
         raise HTTPException(400, "No text found")
     if len(pieces) > MAX_CHUNKS:

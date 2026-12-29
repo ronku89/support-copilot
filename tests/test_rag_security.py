@@ -141,3 +141,53 @@ def test_unknown_question_returns_no_citations(monkeypatch):
 
     assert result["citations"] == []
     assert result["answer"] == "I don't know based on the company documents."
+
+
+def test_document_upload_redacts_pii_before_embedding_and_storage(monkeypatch):
+
+    token = login("acme")
+    with owner.connect() as conn:
+        tenant_id = conn.execute(
+            select(Tenant.id).where(Tenant.slug == "acme")
+        ).scalar_one()
+
+    embedded_text = []
+
+    def fake_embed(texts):
+        embedded_text.extend(texts)
+        return [[0.01] * 768 for _ in texts]
+
+    monkeypatch.setattr("app.api.documents.embed", fake_embed)
+
+    response = client.post(
+        "/documents",
+        headers={"Authorization": f"Bearer {token}"},
+        files={
+            "file": (
+                "privacy-test.txt",
+                b"Contact person@example.com or call 9876543210 for help.",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert embedded_text
+    assert all("[EMAIL]" in item and "[PHONE]" in item for item in embedded_text)
+    assert all("person@example.com" not in item for item in embedded_text)
+    assert all("9876543210" not in item for item in embedded_text)
+
+    document_id = response.json()["id"]
+    try:
+        with tenant_session(tenant_id) as session:
+            chunks = session.scalars(
+                select(Chunk).where(Chunk.document_id == document_id)
+            ).all()
+            assert chunks
+            assert all("[EMAIL]" in chunk.content for chunk in chunks)
+            assert all("[PHONE]" in chunk.content for chunk in chunks)
+            assert all("person@example.com" not in chunk.content for chunk in chunks)
+    finally:
+        with owner.begin() as conn:
+            conn.execute(delete(Chunk).where(Chunk.document_id == document_id))
+            conn.execute(delete(Document).where(Document.id == document_id))

@@ -223,9 +223,9 @@ Evaluation scripts may require configured Gemini credentials and seeded policy d
 
 ## Current Test Status
 
-- Local test suite: **38 passed**
-- GitHub Actions CI: **Succeeded**
-- Latest verified commit: `d02b023`
+- Local test suite: **68 passed (2026-12-29)**
+- GitHub Actions CI: **Previously succeeded; not rerun after latest changes**
+- Last previously CI-verified commit: `d02b023`
 
 ## Security Design
 

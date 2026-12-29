@@ -96,3 +96,32 @@ def test_not_found_returns_unknown(monkeypatch):
     result = answer.answer_question(uuid4(), "Unknown question")
 
     assert result == answer.UNKNOWN
+
+
+def test_answer_and_citation_redact_pii(monkeypatch):
+    sources = [{
+        "title": "Contact Policy",
+        "page": 1,
+        "content": "Contact support at person@example.com or 9876543210."
+    }]
+    monkeypatch.setattr(answer, "search", lambda *args: sources)
+    monkeypatch.setattr(
+        answer.genai,
+        "Client",
+        lambda **kwargs: FakeClient(
+            SimpleNamespace(
+                found=True,
+                answer="Email person@example.com or call 9876543210.",
+                source_numbers=[1]
+            )
+        )
+    )
+
+    result = answer.answer_question(uuid4(), "How can I contact support?")
+
+    assert "[EMAIL]" in result["answer"]
+    assert "[PHONE]" in result["answer"]
+    assert "[EMAIL]" in result["citations"][0]["snippet"]
+    assert "[PHONE]" in result["citations"][0]["snippet"]
+    assert "person@example.com" not in result["answer"]
+    assert "9876543210" not in result["answer"]

@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db.models import AuditLog, Order, RefundRequest, Tenant
 from app.db.session import tenant_session
+from app.guardrails import redact
 
 
 def build_support_tools(user):
@@ -43,7 +44,7 @@ def build_support_tools(user):
     @tool
     def create_refund_request(order_number: str, reason: str) -> str:
         """Create a refund request for an eligible order. This does not execute a refund."""
-        reason = reason.strip()
+        reason = redact(reason.strip())
 
         if not reason or len(reason) > 500:
             return json.dumps({

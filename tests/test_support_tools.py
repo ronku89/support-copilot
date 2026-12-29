@@ -1,12 +1,11 @@
 import json
-from types import SimpleNamespace
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.agent.tools.support import build_support_tools
-from app.db.models import RefundRequest, Tenant, User
+from app.db.models import RefundRequest
 
 
 owner = create_engine(settings.database_url)
@@ -91,28 +90,13 @@ def test_missing_delivery_date_is_blocked(support_data):
 
 
 def test_globex_30_day_refund_window(support_data):
-    other_user = SimpleNamespace(
-        id=None,
-        tenant_id=None,
-        role="customer",
-    )
-
-    with Session(owner) as s:
-        tenant = s.scalar(select(Tenant).where(Tenant.name == "Other"))
-        customer = s.scalar(
-            select(User).where(User.tenant_id == tenant.id)
-        )
-        other_user.id = customer.id
-        other_user.tenant_id = tenant.id
-
     result = json.loads(
-        get_tools(other_user)["create_refund_request"].invoke({
+        get_tools(support_data.other_user)["create_refund_request"].invoke({
             "order_number": "FOREIGN-1001",
             "reason": "No longer needed",
         })
     )
     assert result["created"] is True
-
 
 def test_duplicate_pending_refund_is_blocked(support_data):
     refund = get_tools(support_data)["create_refund_request"]
@@ -150,3 +134,22 @@ def test_approved_refund_cannot_be_requested_again(support_data):
         )
 
     assert json.loads(refund.invoke(payload))["created"] is False
+
+
+def test_refund_reason_pii_is_redacted_before_storage(support_data):
+    from app.db.models import RefundRequest
+
+    result = json.loads(
+        get_tools(support_data)["create_refund_request"].invoke({
+            "order_number": "TEST-1003",
+            "reason": "Damaged item. Contact me at person@example.com or 9876543210",
+        })
+    )
+    assert result["created"] is True
+
+    with Session(owner) as session:
+        request = session.get(RefundRequest, result["refund_request_id"])
+        assert "[EMAIL]" in request.reason
+        assert "[PHONE]" in request.reason
+        assert "person@example.com" not in request.reason
+        assert "9876543210" not in request.reason

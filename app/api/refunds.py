@@ -11,6 +11,7 @@ from app.agent.graph import build_graph
 from app.api.deps import require_role
 from app.db.models import RefundRequest, User
 from app.db.session import tenant_session
+from app.guardrails import redact
 
 router = APIRouter(prefix="/refunds", tags=["refunds"])
 agent_only = require_role("support_agent")
@@ -28,7 +29,7 @@ def pending(user: User = Depends(agent_only)):
             .where(RefundRequest.status == "pending")
             .order_by(RefundRequest.created_at)
         ).all()
-        return [{"id": r.id, "amount": r.amount, "reason": r.reason} for r in rows]
+        return [{"id": r.id, "amount": r.amount, "reason": redact(r.reason)} for r in rows]
 
 
 @router.post("/{refund_id}/decision")
