@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(settings.app_database_url, pool_pre_ping=True)
+engine = create_engine(settings.app_database_url, pool_pre_ping=True,
+                       connect_args={"connect_timeout": 5})
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -19,3 +20,4 @@ def tenant_session(tenant_id: UUID) -> Iterator[Session]:
             {"tid": str(tenant_id)},
         )
         yield session
+
