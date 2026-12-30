@@ -35,6 +35,7 @@ def ready():
         checks["redis"] = "down"
 
     if checks["database"] == "down":
-        return JSONResponse({"status": "unavailable", **checks}, status_code=503)
-    status = "degraded" if checks["redis"] == "down" else "ready"
-    return {"status": status, **checks}
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    if checks["redis"] == "down":
+        return {"status": "degraded"}
+    return {"status": "ready"}

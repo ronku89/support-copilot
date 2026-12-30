@@ -150,3 +150,269 @@ def test_tracking_node_empty_tracking_asks_customer(monkeypatch, tracking_number
     assert result["answer"] == (
         "Please provide your tracking number so I can look up the shipment."
     )
+
+
+def test_case_node_creates_case(monkeypatch):
+    def spy_call_tool(state, name, args):
+        assert name == "create_support_case"
+        assert args["subject"] == "Damaged item"
+        assert args["description"] == "Arrived broken"
+        return {
+            "created": True,
+            "case_id": "case-123",
+            "case_number": "CASE-ABC123",
+            "status": "open",
+            "message": "Support case CASE-ABC123 created.",
+        }
+
+    monkeypatch.setattr(graph_module, "call_tool", spy_call_tool)
+
+    result = graph_module.case_node({
+        "case_subject": "Damaged item",
+        "case_description": "Arrived broken",
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert result["case_id"] == "case-123"
+    assert "CASE-ABC123" in result["answer"]
+
+
+@pytest.mark.parametrize("case_subject,case_description,expected", [
+    ("", "desc", "subject"),
+    ("subj", "", "description"),
+    ("", "", "subject"),
+    ("   ", "   ", "subject"),
+])
+def test_case_node_missing_fields_asks_customer(monkeypatch, case_subject, case_description, expected):
+    called = []
+
+    def spy_call_tool(state, name, args):
+        called.append(name)
+        return {"created": True}
+
+    monkeypatch.setattr(graph_module, "call_tool", spy_call_tool)
+
+    result = graph_module.case_node({
+        "case_subject": case_subject,
+        "case_description": case_description,
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert called == []
+    assert expected in result["answer"].lower()
+    assert "case_id" not in result
+
+
+def test_case_node_order_not_found_returns_message(monkeypatch):
+    def spy_call_tool(state, name, args):
+        return {"created": False, "message": "The selected order was not found."}
+
+    monkeypatch.setattr(graph_module, "call_tool", spy_call_tool)
+
+    result = graph_module.case_node({
+        "case_subject": "Late delivery",
+        "case_description": "Parcel is late",
+        "order_number": "NO-SUCH-ORDER",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert result["answer"] == "The selected order was not found."
+    assert "case_id" not in result
+
+
+def _route_state(prior=None):
+    return {
+        "question": "What about this?",
+        "history": [],
+        "prior": prior or {},
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    }
+
+
+def test_route_node_pending_override_keeps_case_intent(monkeypatch):
+    monkeypatch.setattr(graph_module, "rewrite_question", lambda q, h: q)
+
+    def other_router(question):
+        return Route(intent="other")
+
+    recorded = []
+
+    def recording_case_node(state):
+        recorded.append(state)
+        return {"answer": "ok"}
+
+    monkeypatch.setattr(graph_module, "case_node", recording_case_node)
+    graph = build_graph(InMemorySaver(), router=other_router)
+    graph.invoke(_route_state(prior={
+        "pending_intent": "case",
+        "case_subject": "Damaged",
+        "case_description": "Broken",
+    }), {"configurable": {"thread_id": str(uuid4())}})
+
+    assert recorded and recorded[0]["intent"] == "case"
+    assert recorded[0]["case_subject"] == "Damaged"
+    assert recorded[0]["case_description"] == "Broken"
+
+
+def test_case_node_asks_for_order_number_when_order_referenced(monkeypatch):
+    called = []
+
+    def spy(state, name, args):
+        called.append(name)
+        return {"created": True}
+
+    monkeypatch.setattr(graph_module, "call_tool", spy)
+
+    result = graph_module.case_node({
+        "question": "please open a case for my order",
+        "case_subject": "Damaged",
+        "case_description": "Broken",
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert called == []
+    assert "order number" in result["answer"].lower()
+    assert result["pending_state"]["pending_intent"] == "case"
+    assert result["pending_state"]["case_subject"] == "Damaged"
+
+
+def test_case_node_missing_fields_returns_pending_state(monkeypatch):
+    monkeypatch.setattr(graph_module, "call_tool", lambda *a, **k: {"created": True})
+    result = graph_module.case_node({
+        "question": "open a case",
+        "case_subject": "",
+        "case_description": "Broken",
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert result["pending_state"]["pending_intent"] == "case"
+    assert result["pending_state"]["case_description"] == "Broken"
+
+
+def test_case_node_success_clears_pending_state(monkeypatch):
+    monkeypatch.setattr(
+        graph_module, "call_tool",
+        lambda state, name, args: {
+            "created": True,
+            "case_id": "case-1",
+            "case_number": "CASE-1",
+            "status": "open",
+            "message": "Support case CASE-1 created.",
+        },
+    )
+
+    result = graph_module.case_node({
+        "question": "open a case",
+        "case_subject": "Damaged",
+        "case_description": "Broken",
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert result["case_id"] == "case-1"
+    assert result["pending_state"]["pending_intent"] is None
+
+
+def test_order_node_asks_for_order_number_when_missing(monkeypatch):
+    called = []
+    monkeypatch.setattr(graph_module, "call_tool", lambda *a, **k: called.append(1) or {})
+    result = graph_module.order_node({
+        "order_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+    assert called == []
+    assert "order number" in result["answer"].lower()
+    assert result["pending_state"]["pending_intent"] == "order"
+
+
+def test_tracking_node_empty_returns_pending_tracking(monkeypatch):
+    monkeypatch.setattr(graph_module, "call_tool", lambda *a, **k: {"found": True})
+    result = graph_module.tracking_node({
+        "tracking_number": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+    assert result["pending_state"]["pending_intent"] == "tracking"
+
+
+def test_refund_node_asks_for_order_number_when_missing(monkeypatch):
+    called = []
+    monkeypatch.setattr(graph_module, "call_tool", lambda *a, **k: called.append(1) or {})
+    result = graph_module.refund_node({
+        "order_number": "",
+        "reason": "Damaged",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    }, {"configurable": {"thread_id": "t"}})
+    assert called == []
+    assert "order number" in result["answer"].lower()
+    assert result["pending_state"]["pending_intent"] == "refund"
+
+
+def test_refund_node_asks_for_reason_when_missing(monkeypatch):
+    called = []
+    monkeypatch.setattr(graph_module, "call_tool", lambda *a, **k: called.append(1) or {})
+    result = graph_module.refund_node({
+        "order_number": "TEST-1003",
+        "reason": "",
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    }, {"configurable": {"thread_id": "t"}})
+    assert called == []
+    assert "reason" in result["answer"].lower()
+    assert result["pending_state"]["pending_intent"] == "refund"
+
+
+def test_new_intent_does_not_consume_pending_fields(monkeypatch):
+    monkeypatch.setattr(graph_module, "rewrite_question", lambda q, h: q)
+
+    def order_router(question):
+        return Route(intent="order", order_number="TEST-1001")
+
+    recorded = []
+
+    def recording_order_node(state):
+        recorded.append(state)
+        return {"answer": "ok"}
+
+    monkeypatch.setattr(graph_module, "order_node", recording_order_node)
+    graph = build_graph(InMemorySaver(), router=order_router)
+    graph.invoke({
+        "question": "Where is my order TEST-1001?",
+        "history": [],
+        "prior": {
+            "pending_intent": "case",
+            "case_subject": "Damaged",
+            "case_description": "Broken",
+        },
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    }, {"configurable": {"thread_id": str(uuid4())}})
+
+    assert recorded and recorded[0]["intent"] == "order"
+    assert recorded[0]["case_subject"] == ""
+    assert recorded[0]["case_description"] == ""

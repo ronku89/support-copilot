@@ -11,7 +11,7 @@ from app.core.security import hasher
 from app.db.models import Chunk, Document, Tenant, User
 from app.db.session import tenant_session
 from app.main import app
-from app.rag.answer import LLMAnswer
+from app.rag.answer import LLMAnswer, answer_question
 
 client = TestClient(app)
 owner = create_engine(settings.database_url)
@@ -270,3 +270,202 @@ def test_document_upload_redacts_pii_before_embedding_and_storage(
         with owner.begin() as conn:
             conn.execute(delete(Chunk).where(Chunk.document_id == document_id))
             conn.execute(delete(Document).where(Document.id == document_id))
+
+
+def test_tenant_policy_source_uses_real_tenant_configuration(test_tenants):
+    from app.rag.answer import _tenant_policy_source
+
+    source = _tenant_policy_source(test_tenants["primary_id"])
+    assert source is not None
+    assert "authoritative" in source["content"].lower()
+    assert "7 days" in source["content"]
+    assert source["title"].endswith("Policy Configuration")
+
+
+def test_tenant_policy_source_missing_tenant_returns_none():
+    from app.rag.answer import _tenant_policy_source
+
+    assert _tenant_policy_source(uuid4()) is None
+
+
+def test_ask_refund_question_grounded_in_tenant_policy_configuration(
+    monkeypatch,
+    test_tenants,
+):
+    mock_gemini(
+        monkeypatch,
+        found=True,
+        answer="The refund window is 7 days from delivery.",
+        source_numbers=[1],
+    )
+    monkeypatch.setattr(
+        "app.rag.retrieval.embed",
+        lambda texts, task_type="RETRIEVAL_QUERY": [[0.01] * 768 for _ in texts],
+    )
+    monkeypatch.setattr(
+        "app.rag.reranking.rerank",
+        lambda question, documents, limit=5: documents[:limit],
+    )
+
+    token = login(test_tenants["primary_slug"])
+    response = client.post(
+        "/ask",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"question": "What is the refund window?"},
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["citations"], "expected tenant policy configuration citation"
+    assert result["citations"][0]["title"].endswith("Policy Configuration")
+
+
+def test_search_returns_only_own_tenant_chunks(monkeypatch, test_tenants):
+    from app.rag import retrieval
+
+    primary = test_tenants["primary_id"]
+    other = test_tenants["other_id"]
+
+    def seed(tenant_id, title, content):
+        with tenant_session(tenant_id) as session:
+            doc = Document(tenant_id=tenant_id, title=title,
+                           content_hash=f"test-{uuid4().hex}", status="ready")
+            session.add(doc)
+            session.flush()
+            session.add(Chunk(tenant_id=tenant_id, document_id=doc.id,
+                              chunk_index=0, page=1, content=content,
+                              embedding=[0.01] * 768))
+            return doc.id
+
+    seed(primary, "primary_policy.md", "Primary refunds within 7 days.")
+    seed(other, "other_policy.md", "Other refunds within 30 days.")
+
+    monkeypatch.setattr(
+        "app.rag.retrieval.embed",
+        lambda texts, task_type="RETRIEVAL_QUERY": [[0.01] * 768 for _ in texts],
+    )
+    monkeypatch.setattr(
+        "app.rag.retrieval.rerank",
+        lambda question, documents, limit=5: documents[:limit],
+    )
+
+    try:
+        results = retrieval.search(primary, "What is the refund window?")
+        titles = [r["title"] for r in results]
+        assert "primary_policy.md" in titles
+        assert "other_policy.md" not in titles
+    finally:
+        with owner.begin() as conn:
+            conn.execute(delete(Chunk).where(Chunk.tenant_id.in_([primary, other])))
+            conn.execute(delete(Document).where(Document.tenant_id.in_([primary, other])))
+
+
+
+def test_real_tenant_enforces_correct_refund_window(monkeypatch, test_tenants):
+    """Wrong refund window in LLM answer must be rejected deterministically."""
+    monkeypatch.setattr(
+        "app.rag.answer.search",
+        lambda *args: [{
+            "title": "Refund Policy",
+            "page": 1,
+            "content": "Refunds are allowed within 30 days of delivery.",
+        }],
+    )
+    mock_gemini(
+        monkeypatch,
+        found=True,
+        answer="Refunds are allowed within 30 days.",
+        source_numbers=[1],
+    )
+
+    result = answer_question(test_tenants["primary_id"], "What is the refund window?")
+
+    assert result == {"answer": "I don't know based on the company documents.", "citations": []}
+
+
+def test_real_tenant_accepts_correct_refund_window(monkeypatch, test_tenants):
+    monkeypatch.setattr(
+        "app.rag.answer.search",
+        lambda *args: [{
+            "title": "Refund Policy",
+            "page": 1,
+            "content": "Refunds are allowed within 7 days of delivery.",
+        }],
+    )
+    mock_gemini(
+        monkeypatch,
+        found=True,
+        answer="Refunds are allowed within 7 days.",
+        source_numbers=[1],
+    )
+
+    result = answer_question(test_tenants["primary_id"], "What is the refund window?")
+
+    assert "7 days" in result["answer"]
+    assert result["citations"]
+
+
+
+def test_pdf_page_limit_rejected():
+    from app.api.documents import read_pages
+    from fastapi import HTTPException
+
+    # Build a tiny PDF with many pages via pypdf
+    from io import BytesIO
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(51):
+        writer.add_blank_page(width=72, height=72)
+    buf = BytesIO()
+    writer.write(buf)
+
+    with pytest.raises(HTTPException) as exc:
+        read_pages("many.pdf", buf.getvalue())
+    assert exc.value.status_code == 413
+
+
+def test_text_file_size_limit_rejected():
+    from app.api.documents import read_pages, MAX_EXTRACTED_CHARS
+    from fastapi import HTTPException
+
+    big = "a" * (MAX_EXTRACTED_CHARS + 1)
+    with pytest.raises(HTTPException) as exc:
+        read_pages("big.txt", big.encode("utf-8"))
+    assert exc.value.status_code == 413
+
+
+
+def test_filename_sanitized_strips_path_and_html():
+    from app.api.documents import sanitize_filename
+    assert sanitize_filename("../../etc/passwd") == "passwd"
+    assert sanitize_filename("a/b/c.txt") == "c.txt"
+    result = sanitize_filename("<script>alert(1)</script>.txt")
+    assert "<" not in result and ">" not in result
+    assert result.endswith(".txt")
+    assert sanitize_filename("") == "document"
+    assert len(sanitize_filename("x" * 500)) == 255
+
+
+def test_mime_mismatch_rejected():
+    from app.api.documents import validate_mime
+    from fastapi import HTTPException
+    import pytest
+
+    # PDF extension with text/plain content-type -> reject
+    with pytest.raises(HTTPException):
+        validate_mime("doc.pdf", "text/plain")
+    # Correct combo passes
+    validate_mime("doc.pdf", "application/pdf")
+    validate_mime("doc.txt", "text/plain")
+    # Unknown extension rejected
+    with pytest.raises(HTTPException):
+        validate_mime("doc.exe", "application/octet-stream")
+
+
+
+def test_document_upload_rate_limited():
+    import inspect
+    from app.api import documents
+    src = inspect.getsource(documents.upload)
+    assert "check_limit" in src

@@ -42,3 +42,15 @@ def test_unhandled_exception_is_logged_and_redacted(caplog):
     assert response.headers["X-Request-ID"] == response.json()["request_id"]
     assert "sensitive internal detail" not in response.text
     assert any("Unhandled request exception" in record.message for record in caplog.records)
+
+
+
+def test_security_headers_present():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+    r = client.get("/health")
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("Referrer-Policy") == "no-referrer"
+    assert "X-Request-ID" in r.headers

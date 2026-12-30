@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -78,3 +79,45 @@ def test_login_rate_limit_uses_client_ip(monkeypatch):
 
     assert response.status_code == 401
     assert captured == [("testclient", "unknown", "admin@asteron.com")]
+
+
+
+def test_token_with_wrong_issuer_rejected():
+    import jwt
+    from app.core.security import read_token
+    from app.core.config import settings
+
+    token = jwt.encode(
+        {"sub": "u", "tid": "t", "exp": 9999999999,
+         "iss": "wrong-issuer", "aud": "support-copilot-api"},
+        settings.jwt_secret, algorithm="HS256",
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        read_token(token)
+
+
+def test_token_with_wrong_audience_rejected():
+    import jwt
+    from app.core.security import read_token
+    from app.core.config import settings
+
+    token = jwt.encode(
+        {"sub": "u", "tid": "t", "exp": 9999999999,
+         "iss": "support-copilot", "aud": "wrong-audience"},
+        settings.jwt_secret, algorithm="HS256",
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        read_token(token)
+
+
+def test_token_missing_issuer_or_audience_rejected():
+    import jwt
+    from app.core.security import read_token
+    from app.core.config import settings
+
+    token = jwt.encode(
+        {"sub": "u", "tid": "t", "exp": 9999999999},
+        settings.jwt_secret, algorithm="HS256",
+    )
+    with pytest.raises(jwt.InvalidTokenError):
+        read_token(token)

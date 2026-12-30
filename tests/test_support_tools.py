@@ -1,7 +1,7 @@
 import json
 import pytest
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -263,3 +263,195 @@ def test_admin_cannot_create_refund_request(support_data):
     )
     assert result["created"] is False
     assert "customer" in result["message"].lower()
+
+
+def test_customer_can_create_support_case(support_data):
+    result = json.loads(
+        get_tools(support_data)["create_support_case"].invoke({
+            "subject": "Damaged item",
+            "description": "The item arrived broken.",
+        })
+    )
+    assert result["created"] is True
+    assert result["case_number"].startswith("CASE-")
+    assert result["status"] == "open"
+
+
+def test_customer_can_create_case_linked_to_own_order(support_data):
+    result = json.loads(
+        get_tools(support_data)["create_support_case"].invoke({
+            "subject": "Late delivery",
+            "description": "The parcel is late.",
+            "order_number": "TEST-1001",
+        })
+    )
+    assert result["created"] is True
+    from app.db.models import SupportCase
+    with Session(owner) as s:
+        case = s.get(SupportCase, result["case_id"])
+        assert case is not None
+        assert str(case.order_id) == str(support_data.order_id)
+
+
+def test_customer_cannot_link_other_customers_order(support_data):
+    result = json.loads(
+        get_tools(support_data)["create_support_case"].invoke({
+            "subject": "Other order",
+            "description": "Trying to link someone else order.",
+            "order_number": "TEST-1002",
+        })
+    )
+    assert result["created"] is False
+    assert "not found" in result["message"].lower()
+
+
+def test_customer_cannot_link_other_tenant_order(support_data):
+    result = json.loads(
+        get_tools(support_data)["create_support_case"].invoke({
+            "subject": "Foreign order",
+            "description": "Trying to link a foreign tenant order.",
+            "order_number": "FOREIGN-1001",
+        })
+    )
+    assert result["created"] is False
+
+
+def test_support_agent_cannot_create_support_case(support_data):
+    agent = SimpleNamespace(
+        id=support_data.id,
+        tenant_id=support_data.tenant_id,
+        role="support_agent",
+    )
+    result = json.loads(
+        get_tools(agent)["create_support_case"].invoke({
+            "subject": "Agent case",
+            "description": "Agent should not create cases.",
+        })
+    )
+    assert result["created"] is False
+    assert "customer" in result["message"].lower()
+
+
+def test_admin_cannot_create_support_case(support_data):
+    admin = SimpleNamespace(
+        id=support_data.id,
+        tenant_id=support_data.tenant_id,
+        role="admin",
+    )
+    result = json.loads(
+        get_tools(admin)["create_support_case"].invoke({
+            "subject": "Admin case",
+            "description": "Admin should not create cases.",
+        })
+    )
+    assert result["created"] is False
+
+
+def test_empty_case_subject_or_description_rejected(support_data):
+    tool = get_tools(support_data)["create_support_case"]
+    for subject, description in [("", "desc"), ("subj", ""), ("   ", "   ")]:
+        result = json.loads(tool.invoke({"subject": subject, "description": description}))
+        assert result["created"] is False
+
+
+def test_case_subject_description_pii_redacted(support_data):
+    result = json.loads(
+        get_tools(support_data)["create_support_case"].invoke({
+            "subject": "Contact me",
+            "description": "Reach me at person@example.com or 9876543210",
+        })
+    )
+    assert result["created"] is True
+    from app.db.models import SupportCase
+    with Session(owner) as s:
+        case = s.get(SupportCase, result["case_id"])
+        assert "[EMAIL]" in case.description
+        assert "[PHONE]" in case.description
+        assert "person@example.com" not in case.description
+        assert "9876543210" not in case.description
+
+
+def test_duplicate_support_case_is_deduplicated(support_data):
+    tool = get_tools(support_data)["create_support_case"]
+    payload = {
+        "subject": "Damaged item",
+        "description": "The item arrived broken.",
+        "order_number": "TEST-1001",
+    }
+    first = json.loads(tool.invoke(payload))
+    assert first["created"] is True
+    assert not first.get("deduplicated")
+
+    second = json.loads(tool.invoke(payload))
+    assert second["created"] is True
+    assert second["deduplicated"] is True
+    assert second["case_id"] == first["case_id"]
+
+    from app.db.models import SupportCase
+    with Session(owner) as s:
+        rows = s.scalars(
+            select(SupportCase).where(SupportCase.subject == "Damaged item")
+        ).all()
+        assert len(rows) == 1
+
+
+def test_different_subject_creates_new_case(support_data):
+    tool = get_tools(support_data)["create_support_case"]
+    first = json.loads(tool.invoke({
+        "subject": "First issue",
+        "description": "First description.",
+    }))
+    second = json.loads(tool.invoke({
+        "subject": "Second issue",
+        "description": "Second description.",
+    }))
+    assert first["created"] is True
+    assert second["created"] is True
+    assert second["case_id"] != first["case_id"]
+    assert not second.get("deduplicated")
+
+
+def test_dedupe_does_not_cross_customer_or_tenant(support_data):
+    from app.db.models import SupportCase
+    from uuid import uuid4
+
+    tool = get_tools(support_data)["create_support_case"]
+    first = json.loads(tool.invoke({
+        "subject": "Damaged item",
+        "description": "The item arrived broken.",
+    }))
+    assert first["created"] is True
+
+    other_customer = SimpleNamespace(
+        id=uuid4(),
+        tenant_id=support_data.tenant_id,
+        role="customer",
+    )
+    with Session(owner) as s, s.begin():
+        from app.db.models import User
+        s.add(User(id=other_customer.id, tenant_id=support_data.tenant_id,
+                   email=f"other-{other_customer.id.hex}@test.com",
+                   password_hash="x", role="customer"))
+
+    try:
+        other_result = json.loads(
+            get_tools(other_customer)["create_support_case"].invoke({
+                "subject": "Damaged item",
+                "description": "Same subject, different customer.",
+            })
+        )
+        assert other_result["created"] is True
+        assert other_result["case_id"] != first["case_id"]
+        assert not other_result.get("deduplicated")
+
+        with Session(owner) as s:
+            rows = s.scalars(select(SupportCase).where(
+                SupportCase.subject == "Damaged item")).all()
+            assert len(rows) >= 2
+    finally:
+        from app.db.models import AuditLog, SupportCase, User as _User
+        from sqlalchemy import delete as _delete
+        with owner.begin() as conn:
+            conn.execute(_delete(AuditLog).where(AuditLog.user_id == other_customer.id))
+            conn.execute(_delete(SupportCase).where(SupportCase.customer_id == other_customer.id))
+            conn.execute(_delete(_User).where(_User.id == other_customer.id))

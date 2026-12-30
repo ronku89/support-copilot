@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import require_role
+from app.api.limits import check_limit
 from app.db.models import Chunk, Document, User
 from app.db.session import tenant_session
 from app.guardrails import is_injection, redact
@@ -18,16 +19,70 @@ from app.rag.embeddings import embed
 router = APIRouter(prefix="/documents", tags=["documents"])
 MAX_BYTES = 2 * 1024 * 1024
 MAX_CHUNKS = 100
+MAX_PDF_PAGES = 50
+MAX_EXTRACTED_CHARS = 500_000
+
+
+def _read_pdf(data: bytes) -> list[tuple[int | None, str]]:
+    reader = PdfReader(BytesIO(data))
+    page_count = len(reader.pages)
+    if page_count > MAX_PDF_PAGES:
+        raise HTTPException(
+            413, f"PDF has too many pages (max {MAX_PDF_PAGES})"
+        )
+    pages: list[tuple[int | None, str]] = []
+    total_chars = 0
+    for n, page in enumerate(reader.pages, 1):
+        text = page.extract_text() or ""
+        total_chars += len(text)
+        if total_chars > MAX_EXTRACTED_CHARS:
+            raise HTTPException(
+                413, f"Extracted text too large (max {MAX_EXTRACTED_CHARS} characters)"
+            )
+        pages.append((n, text))
+    return pages
+
+
+ALLOWED_MIME = {
+    ".pdf": {"application/pdf"},
+    ".txt": {"text/plain", "application/octet-stream"},
+    ".md": {"text/plain", "text/markdown", "application/octet-stream"},
+}
+
+
+def sanitize_filename(filename: str) -> str:
+    name = (filename or "").replace("\\", "/").split("/")[-1]
+    name = name.strip()
+    name = "".join(c for c in name if c.isprintable() and c not in "<>\"&'")
+    return name[:255] or "document"
+
+
+def validate_mime(filename: str, content_type: str | None) -> None:
+    name = filename.lower()
+    ext = next((e for e in ALLOWED_MIME if name.endswith(e)), None)
+    if ext is None:
+        raise HTTPException(400, "Only .pdf, .txt and .md files")
+    if not content_type:
+        return
+    base = content_type.split(";")[0].strip().lower()
+    if base and base not in ALLOWED_MIME[ext]:
+        raise HTTPException(400, "File type does not match its extension")
 
 
 def read_pages(filename: str, data: bytes) -> list[tuple[int | None, str]]:
     name = filename.lower()
     try:
         if name.endswith(".pdf"):
-            reader = PdfReader(BytesIO(data))
-            return [(n, p.extract_text() or "") for n, p in enumerate(reader.pages, 1)]
+            return _read_pdf(data)
         if name.endswith((".txt", ".md")):
-            return [(None, data.decode("utf-8-sig"))]
+            text = data.decode("utf-8-sig")
+            if len(text) > MAX_EXTRACTED_CHARS:
+                raise HTTPException(
+                    413, f"Text too large (max {MAX_EXTRACTED_CHARS} characters)"
+                )
+            return [(None, text)]
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(400, "Could not read this file")
     raise HTTPException(400, "Only .pdf, .txt and .md files")
@@ -35,12 +90,15 @@ def read_pages(filename: str, data: bytes) -> list[tuple[int | None, str]]:
 
 @router.post("", status_code=201)
 def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
+    check_limit(f"upload:{user.id}", 10)
+    filename = sanitize_filename(file.filename or "")
+    validate_mime(filename, file.content_type)
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 2 MB")
     pages = [
         (page, redact(text))
-        for page, text in read_pages(file.filename or "", data)
+        for page, text in read_pages(filename, data)
     ]
     pieces = [
         (page, chunk)
@@ -66,7 +124,7 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
 
     try:
         with tenant_session(user.tenant_id) as s:
-            doc = Document(tenant_id=user.tenant_id, title=file.filename,
+            doc = Document(tenant_id=user.tenant_id, title=filename,
                            content_hash=digest, status="ready")
             s.add(doc)
             s.flush()

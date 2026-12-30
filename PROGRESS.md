@@ -2,91 +2,158 @@
 
 ## Project
 
-Multi-tenant AI customer support backend.
+Multi-tenant AI customer support backend (modular monolith).
 
 Core capabilities:
 - Grounded policy question answering with citations
-- Hybrid retrieval and reranking
-- Order lookup and refund workflows
-- Human approval for refunds
-- Tenant isolation and authentication
-- Guardrails and PII protection
-- Redis caching and rate limiting
-- Observability and evaluation
-- Automated tests and CI
+- Hybrid retrieval (vector + keyword) with RRF and FlashRank reranking
+- Order lookup, shipment tracking and refund workflows
+- Support case management (REST API + conversational creation)
+- Multi-turn conversation state with pending-intent tracking
+- Human approval for refunds (LangGraph interrupts)
+- Tenant isolation (PostgreSQL RLS + application filters) and RBAC
+- Guardrails: PII redaction, prompt-injection detection
+- Redis rate limiting and tenant-aware answer caching
+- Observability: request IDs, structured logs, Langfuse tracing
+- Automated tests, Ruff, GitHub Actions CI
 
 ## Technology Stack
 
-FastAPI, Python 3.13, Pydantic, PostgreSQL, pgvector, SQLAlchemy,
-Alembic, Redis, Gemini, LangGraph, FlashRank, Ragas, Langfuse,
-Pytest, Docker Compose, GitHub Actions.
+FastAPI, Python 3.13, Pydantic, PostgreSQL 17 + pgvector, SQLAlchemy,
+Alembic, Redis 8, Gemini (google-genai), LangGraph with Postgres
+checkpoints, FlashRank, Langfuse, Ragas (dev-only), Pytest, Ruff,
+Docker Compose, GitHub Actions.
+
+## Current Git State (verified 2026-12-30, after security hardening)
+
+- Branch: `main`
+- HEAD: `c18cd62` (Merge PR #3 — support case API)
+- `origin/main`: same as HEAD
+- Working tree has uncommitted local work (not committed, not pushed):
+  - Modified (app): agent/graph.py, agent/tools/support.py,
+    api/auth.py, api/chat.py, api/documents.py, api/health.py,
+    core/security.py, guardrails.py, main.py, middleware.py,
+    rag/answer.py, rag/retrieval.py, rag/vector_search.py
+  - Modified (tests): test_agent.py, test_answer.py, test_auth.py,
+    test_chat_api.py, test_guardrails.py, test_health.py,
+    test_rag_security.py, test_request_logging.py,
+    test_support_tools.py, test_vector_search.py
+  - Untracked: app/api/conversations.py, PROJECT_HANDOVER.md,
+    tests/test_conversations_api.py, tests/test_security_adversarial.py,
+    migrations/versions/0010_chunks_tenant_index.py,
+    migrations/versions/0011_rls_with_check.py
+
+## Latest Verified Test Results (2026-12-30)
+
+- `python -m pytest tests/test_conversations_api.py -q` → 7 passed (24.87s)
+- `python -m ruff check app tests` → All checks passed
+- `python -m pytest -q` → 243 passed (404.86s)  # after security hardening Phase 1-4
 
 ## Completed
 
 ### Foundation
 - Repository and virtual environment
-- Project requirements and architecture
 - PostgreSQL and Redis through Docker Compose
-- SQLAlchemy models and Alembic migrations
-- PostgreSQL Row-Level Security
+- SQLAlchemy models and Alembic migrations (12 migrations, up to date)
+- PostgreSQL Row-Level Security, tenant session helper, composite FKs
 - Multi-tenant database isolation
 
 ### RAG
-- Document chunking and ingestion
+- Document ingestion (.pdf/.txt/.md), chunking, PII redaction pre-embedding
 - Gemini embeddings (768 dimensions)
-- Vector and keyword retrieval
-- Reciprocal Rank Fusion
+- Vector + keyword retrieval, Reciprocal Rank Fusion
 - FlashRank reranking
-- Gemini structured answer generation
+- Gemini structured answer generation with citations
 - Citation validation and unknown-answer fallback
+- Tenant-scoped filters in vector search, keyword SQL and final selection
+- Tenant policy configuration injected as authoritative source for refund
+  policy questions (keyword gate; precedence communicated via prompt)
+- Document upload rejects instruction-like chunks (indirect injection)
 
 ### Agent and workflows
-- LangGraph support agent
-- Order lookup tool
-- Refund request tool
-- Human approval using LangGraph interrupts
-- Persistent PostgreSQL checkpoints
+- LangGraph support agent (intent routing: policy/order/tracking/refund/case/other)
+- Tools: lookup_order, get_tracking_history, create_refund_request,
+  create_support_case
+- Multi-turn pending state stored as Message(role="state"), TTL 30 min,
+  cancel handling, pending cleanup on completion, expired state ignored
+- New-intent messages do not consume previous pending fields
+- Support case creation through conversation (with optional own-order link)
+- Human approval using LangGraph interrupts; persistent Postgres checkpoints
 - Refund workflow resume through API
 
+### API
+- Auth (JWT, Argon2), RBAC, login rate limiting
+- Orders, shipments, refunds, support cases REST APIs
+- Document upload API (admin-only)
+- Chat API (/chat) and policy QA (/ask)
+- Conversation management API (GET /conversations, GET /conversations/{id}/messages)
+
 ### Security and infrastructure
-- JWT authentication and role-based access
-- Tenant-aware database access
-- Prompt-injection guardrails
-- PII masking
-- Redis rate limiting
-- Tenant-aware answer caching
-- Langfuse observability integration
+- Tenant-aware database access (RLS + explicit filters)
+- Prompt-injection guardrails (regex-based, defense in depth)
+- PII masking (guardrails)
+- Redis rate limiting (login, chat, /ask); fail-closed on Redis outage
+- Tenant-aware answer caching with docs_version invalidation on upload
+- Langfuse observability + Gemini client retry with fallback model
+- Request ID middleware + structured request logging
 
 ### Quality and CI
 - Retrieval evaluation script
-- Ragas evaluation script
-- Automated pytest suite
+- Ragas evaluation script (dev-only dependency)
+- Automated pytest suite (243 tests)
 - GitHub Actions CI workflow
 - Database migration and seed steps in CI
-- Full local test suite: 68 passed (2026-12-29)
-- GitHub Actions: previously succeeded; not rerun after latest changes
+- Ruff clean
 
-## Latest Verified Git State
+## Security Hardening (Phase 1-4)
 
-- Branch: main
-- Commit: d02b023
-- Commit message: fix: provision LangGraph checkpoints and mock RAG tests
-- Remote: https://github.com/ronku89/support-copilot
+Findings addressed (see security audit register):
+- S-01: RLS `WITH CHECK` added to 8 core tables (migration 0011) — defensive
+- S-02: JWT `iss`/`aud` claim validation + tests
+- S-06: Tool output PII redaction (lookup_order, get_tracking_history)
+- S-07: US PII patterns (SSN, US phone) added
+- S-10: MIME type validation + filename sanitization (path traversal/XSS)
+- S-11: PDF page limit (50) + extracted char limit (500k)
+- S-12: Document upload rate limit (10/min per admin)
+- S-13: Security headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Permissions-Policy)
+- S-14: `/ready` no longer exposes component details
+- S-15: `tenants` RLS — accepted risk (login flow requires tenant lookup)
 
-## Current Status
+Re-classified / no-change:
+- S-01 (original High → Low): PG default WITH CHECK = USING already protected
+- S-04: checkpoint set_config(..., false) correct for autocommit + fresh connection per request
+- S-16: password runtime from env, not hardcoded in migration
 
-Core backend implementation and automated CI are working.
-Latest local test result: 68 passed (2026-12-29).
-Last recorded GitHub Actions result: succeeded before latest changes; rerun pending.
+Documented limitations:
+- S-08: regex-based injection detection is bypassable (paraphrase/homoglyph)
+- S-09: rewrite_question output untrusted (tools enforce auth independently)
+- S-05: HNSW post-filtering edge case (small tenants)
+- Cache invalidation on tenant policy change (no current API)
+
+New: tests/test_security_adversarial.py (26 tests), plus regression tests per fix.
+Total tests: 243 passed.
+
+## Known Limitations / Notes
+
+- Refund window number is enforced deterministically post-generation
+  (mismatch -> UNKNOWN). Other policy clauses (e.g. eligibility exceptions)
+  still rely on prompt-based precedence, not full deterministic enforcement.
+- Injection detection is regex-based; paraphrased or encoded attacks can
+  bypass it. Real authorization is enforced in Python services/tools.
+- Cache invalidation is tied to document uploads; changes to tenant
+  policy configuration (e.g. refund_window_days) are not invalidated.
+- Test named `test_dedupe_does_not_cross_customer_or_tenant` only verifies
+  cross-customer dedup, not cross-tenant.
 
 ## Pending Work
 
-1. Review and improve project documentation.
-2. Verify clean setup from a fresh clone.
-3. Complete deployment using an appropriate free-tier option.
-4. Run and document evaluation results.
-5. Prepare a reproducible end-to-end demo.
-6. Finalize portfolio presentation.
+1. Cache invalidation for tenant policy configuration changes.
+2. Deterministic enforcement for remaining policy clauses (beyond window number).
+3. Stronger prompt-injection defense (beyond regex).
+4. Expand evaluation framework (RAG, agent, security, business correctness).
+5. Document management improvements (versioning, deletion, re-ingestion).
+6. Production readiness (deployment, secrets, health checks, monitoring).
+7. Reproducible end-to-end demo and portfolio presentation.
 
 ## Important Decisions
 
@@ -100,7 +167,6 @@ Last recorded GitHub Actions result: succeeded before latest changes; rerun pend
 ## Working Rules
 
 - Keep the existing technology stack unless a change is discussed first.
-- Prefer direct implementation steps and concise explanations.
-- Validate changes before committing.
-- After milestones: inspect Git status, review diff, run tests, commit and verify push.
+- Do not commit/push/merge/rebase/reset without explicit approval.
+- Validate changes before committing (targeted tests, Ruff, full suite).
 - Do not claim deployment or production readiness until verified.

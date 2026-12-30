@@ -15,7 +15,7 @@ KEYWORD_SQL = text("""
         SELECT replace(plainto_tsquery('english', :q)::text, '&', '|')::tsquery AS query
     )
     SELECT id FROM chunks, q
-    WHERE search_vector @@ q.query
+    WHERE chunks.tenant_id = :tenant_id AND search_vector @@ q.query
     ORDER BY ts_rank_cd(search_vector, q.query) DESC
     LIMIT 20
 """)
@@ -36,10 +36,10 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     vector = embed([question], "RETRIEVAL_QUERY")[0]
 
     with tenant_session(tenant_id) as session:
-        by_meaning = nearest_chunk_ids(session, vector)
+        by_meaning = nearest_chunk_ids(session, vector, tenant_id)
 
         by_words = session.scalars(
-            KEYWORD_SQL, {"q": question}
+            KEYWORD_SQL, {"q": question, "tenant_id": str(tenant_id)}
         ).all()
 
         candidates = rrf([by_meaning, by_words])[:20]
@@ -55,7 +55,11 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
                 Document.title
             )
             .join(Document, Document.id == Chunk.document_id)
-            .where(Chunk.id.in_(candidates))
+            .where(
+                Chunk.tenant_id == tenant_id,
+                Document.tenant_id == tenant_id,
+                Chunk.id.in_(candidates),
+            )
         ).all()
 
     found = {

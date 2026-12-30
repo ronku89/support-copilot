@@ -5,9 +5,10 @@ from langchain_core.tools import tool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import AuditLog, OrderItem, RefundRequest, Tenant
+from app.db.models import AuditLog, OrderItem, RefundRequest, SupportCase, Tenant
 from app.db.session import tenant_session
 from app.guardrails import redact
+from app.services import cases as cases_service
 from app.services import orders as orders_service
 from app.services import shipments as shipments_service
 
@@ -48,7 +49,7 @@ def build_support_tools(user):
                 session, tenant_id, order.id
             )
 
-            return json.dumps({
+            return redact(json.dumps({
                 "found": True,
                 "order_number": order.order_number,
                 "status": order.status,
@@ -74,7 +75,7 @@ def build_support_tools(user):
                     }
                     for s in shipments
                 ],
-            })
+            }))
 
     @tool
     def get_tracking_history(tracking_number: str) -> str:
@@ -95,7 +96,7 @@ def build_support_tools(user):
                     "message": "Shipment not found."
                 })
 
-            return json.dumps({
+            return redact(json.dumps({
                 "found": True,
                 "tracking_number": result["tracking_number"],
                 "carrier": result["carrier"],
@@ -103,7 +104,7 @@ def build_support_tools(user):
                 "estimated_delivery_at": result["estimated_delivery_at"],
                 "delivered_at": result["delivered_at"],
                 "events": result["events"],
-            })
+            }))
 
     @tool
     def create_refund_request(order_number: str, reason: str) -> str:
@@ -228,4 +229,77 @@ def build_support_tools(user):
                 "message": "Refund request created. Human approval is required."
             })
 
-    return [lookup_order, get_tracking_history, create_refund_request]
+    @tool
+    def create_support_case(subject: str, description: str, order_number: str = "") -> str:
+        """Create a support case for the authenticated customer. Optionally link an order."""
+        if role != "customer":
+            return json.dumps({
+                "created": False,
+                "message": "Only customers can create support cases."
+            })
+
+        subject = redact(subject.strip())
+        description = redact(description.strip())
+
+        if not subject or not description:
+            return json.dumps({
+                "created": False,
+                "missing": True,
+                "message": "Subject and description are required to create a case."
+            })
+
+        if len(subject) > 200 or len(description) > 2000:
+            return json.dumps({
+                "created": False,
+                "message": "Subject must be 200 characters or fewer and description 2000 characters or fewer."
+            })
+
+        with tenant_session(tenant_id) as session:
+            order_id = None
+            order_number = order_number.strip()
+            if order_number:
+                order = orders_service.find_order_by_number(
+                    session, tenant_id, order_number, user_id=user_id
+                )
+                if not order:
+                    return json.dumps({
+                        "created": False,
+                        "message": "The selected order was not found."
+                    })
+                order_id = order.id
+
+            existing = session.scalars(
+                select(SupportCase).where(
+                    SupportCase.tenant_id == tenant_id,
+                    SupportCase.customer_id == user_id,
+                    SupportCase.subject == subject,
+                    SupportCase.order_id == order_id,
+                    SupportCase.status != "closed",
+                )
+            ).first()
+            if existing is not None:
+                return json.dumps({
+                    "created": True,
+                    "deduplicated": True,
+                    "case_id": str(existing.id),
+                    "case_number": existing.case_number,
+                    "status": existing.status,
+                    "message": f"Support case {existing.case_number} already exists.",
+                })
+
+            try:
+                case = cases_service.create_case(
+                    session, tenant_id, user_id, subject, description, order_id
+                )
+            except cases_service.CaseValidationError as e:
+                return json.dumps({"created": False, "message": str(e)})
+
+            return json.dumps({
+                "created": True,
+                "case_id": case["id"],
+                "case_number": case["case_number"],
+                "status": case["status"],
+                "message": f"Support case {case['case_number']} created."
+            })
+
+    return [lookup_order, get_tracking_history, create_refund_request, create_support_case]

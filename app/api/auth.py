@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -9,6 +11,7 @@ from app.db.models import Tenant, User
 from app.db.session import SessionLocal, tenant_session
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class LoginIn(BaseModel):
@@ -38,6 +41,10 @@ def login(body: LoginIn, request: Request):
     )
 
     if not user or not valid:
+        logger.warning(
+            "Failed login attempt company=%s email_present=%s",
+            body.company[:50], bool(body.email),
+        )
         raise HTTPException(401, "Wrong company, email or password")
 
     token = create_token(str(user.id), str(user.tenant_id))

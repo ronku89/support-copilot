@@ -52,3 +52,19 @@ def test_blocks_more_injection(text):
 ])
 def test_allows_normal_policy_text(text):
     assert not is_injection(text)
+
+
+
+def test_us_ssn_redacted():
+    from app.guardrails import redact
+    result = redact("My SSN is 123-45-6789.")
+    assert "[SSN]" in result
+    assert "123-45-6789" not in result
+
+
+def test_us_phone_redacted():
+    from app.guardrails import redact
+    for phone in ("555-123-4567", "(555) 123-4567", "+1 555 123 4567"):
+        result = redact(f"Call me at {phone}")
+        assert "[US_PHONE]" in result or "[PHONE]" in result
+        assert phone.replace(" ", "") not in result.replace(" ", "")

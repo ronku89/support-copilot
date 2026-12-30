@@ -2,7 +2,7 @@ import logging
 
 from fastapi import FastAPI
 
-from app.api import auth, cases, chat, documents, health, orders, refunds, shipments
+from app.api import auth, cases, chat, conversations, documents, health, orders, refunds, shipments
 from app.middleware import RequestContextMiddleware
 from app.request_context import RequestIdFilter
 
@@ -19,6 +19,7 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(conversations.router)
 app.include_router(refunds.router)
 
 app.include_router(orders.router)
