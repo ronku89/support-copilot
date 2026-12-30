@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from uuid import UUID
 
@@ -56,28 +56,6 @@ def get_order_for_user(
             Order.tenant_id == tenant_id,
             Order.id == order_id,
             Order.customer_id == user_id,
-        )
-    ).first()
-    if order is None:
-        raise OrderNotFoundError(f"Order {order_id} not found")
-
-    items = session.scalars(
-        select(OrderItem)
-        .where(OrderItem.tenant_id == tenant_id, OrderItem.order_id == order.id)
-        .order_by(OrderItem.created_at)
-    ).all()
-
-    out = _order_summary(order)
-    out["items"] = [_order_item_out(i) for i in items]
-    return out
-
-
-def get_order_by_id(session: Session, tenant_id: UUID, order_id: UUID) -> dict:
-    """Tenant-scoped order lookup without ownership check (agent/admin use)."""
-    order = session.scalars(
-        select(Order).where(
-            Order.tenant_id == tenant_id,
-            Order.id == order_id,
         )
     ).first()
     if order is None:

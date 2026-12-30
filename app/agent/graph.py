@@ -146,8 +146,11 @@ def order_node(state: State):
 
 
 def tracking_node(state: State):
+    tracking_number = (state.get("tracking_number") or "").strip()
+    if not tracking_number:
+        return {"answer": "Please provide your tracking number so I can look up the shipment."}
     result = call_tool(state, "get_tracking_history",
-                       {"tracking_number": state["tracking_number"]})
+                       {"tracking_number": tracking_number})
     if not result["found"]:
         return {"answer": "Shipment not found. Please check the tracking number."}
 
