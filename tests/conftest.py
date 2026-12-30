@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -18,6 +18,7 @@ from app.db.models import (
     Shipment,
     ShipmentEvent,
     ShipmentItem,
+    SupportCase,
     Tenant,
     User,
 )
@@ -34,6 +35,7 @@ def _cleanup_tenant_rows(conn, tenant_ids):
     params = {"t1": tenant_ids[0], "t2": tenant_ids[1]}
     conn.execute(delete(ShipmentEvent).where(ShipmentEvent.tenant_id.in_(tenant_ids)))
     conn.execute(delete(ShipmentItem).where(ShipmentItem.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(SupportCase).where(SupportCase.tenant_id.in_(tenant_ids)))
     conn.execute(delete(Shipment).where(Shipment.tenant_id.in_(tenant_ids)))
     conn.execute(delete(OrderItem).where(OrderItem.tenant_id.in_(tenant_ids)))
     conn.execute(delete(AuditLog).where(AuditLog.tenant_id.in_(tenant_ids)))
@@ -222,3 +224,4 @@ def api_data():
 
     with owner.begin() as conn:
         _cleanup_tenant_rows(conn, [tenant_id, tenant_id])
+

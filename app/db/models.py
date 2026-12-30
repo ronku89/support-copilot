@@ -246,6 +246,37 @@ class RefundRequest(TenantRow, Base):
     )
 
 
+class SupportCase(TenantRow, Base):
+    __tablename__ = "support_cases"
+
+    case_number: Mapped[str]
+    customer_id: Mapped[uuid.UUID]
+    order_id: Mapped[uuid.UUID | None]
+    subject: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(server_default="open")
+    priority: Mapped[str] = mapped_column(server_default="normal")
+    assigned_to: Mapped[uuid.UUID | None]
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        same_tenant_fk("customer_id", "users"),
+        same_tenant_fk("order_id", "orders"),
+        same_tenant_fk("assigned_to", "users"),
+        UniqueConstraint("tenant_id", "case_number"),
+        CheckConstraint(
+            "status in ('open','in_progress','resolved','closed')",
+            name="status",
+        ),
+        CheckConstraint(
+            "priority in ('low','normal','high','urgent')",
+            name="priority",
+        ),
+    )
+
 class AuditLog(TenantRow, Base):
     __tablename__ = "audit_logs"
     user_id: Mapped[uuid.UUID | None]

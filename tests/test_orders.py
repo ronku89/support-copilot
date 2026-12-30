@@ -1,10 +1,7 @@
 ﻿from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.db.session import tenant_session
 from app.services import orders as orders_service
 

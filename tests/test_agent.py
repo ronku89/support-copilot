@@ -9,6 +9,7 @@ from app.agent.graph import Route, build_graph
 from app.db.models import RefundRequest, User
 from app.agent.decisions import apply_decision
 from test_support_tools import owner
+from app.agent import graph as graph_module
 
 
 def fake_router(question):
@@ -50,6 +51,8 @@ def test_customer_cannot_approve(support_data):
 
 def test_reviewer_cannot_approve_own_refund(support_data):
     agent_id = uuid4()
+    refund_id = uuid4()
+
     with Session(owner) as s, s.begin():
         s.add(User(
             id=agent_id,
@@ -58,14 +61,17 @@ def test_reviewer_cannot_approve_own_refund(support_data):
             password_hash="x",
             role="support_agent",
         ))
+        s.flush()
 
-    graph, config, refund_id = start_refund(
-        type("AgentUser", (), {
-            "id": agent_id,
-            "tenant_id": support_data.tenant_id,
-            "role": "support_agent",
-        })()
-    )
+        s.add(RefundRequest(
+            id=refund_id,
+            tenant_id=support_data.tenant_id,
+            order_id=support_data.order_id,
+            requested_by=agent_id,
+            amount=100,
+            reason="Damaged",
+            status="pending",
+        ))
 
     with pytest.raises(PermissionError, match="own refund"):
         apply_decision(
@@ -76,7 +82,6 @@ def test_reviewer_cannot_approve_own_refund(support_data):
         )
 
     assert status_of(refund_id) == "pending"
-
 
 def test_missing_refund_returns_lookup_error(support_data):
     agent_id = uuid4()
@@ -96,7 +101,6 @@ def test_missing_refund_returns_lookup_error(support_data):
             agent_id,
             True,
         )
-from app.agent import graph as graph_module
 
 
 def test_graph_routes_using_rewritten_question(monkeypatch):

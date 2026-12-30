@@ -1,5 +1,4 @@
-﻿from uuid import uuid4
-
+﻿
 import pytest
 
 from app.db.session import tenant_session
