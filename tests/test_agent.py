@@ -127,3 +127,26 @@ def test_graph_routes_using_rewritten_question(monkeypatch):
     )
 
     assert received == ["What is the status of order TEST-1003?"]
+
+
+@pytest.mark.parametrize("tracking_number", [None, "", "   "])
+def test_tracking_node_empty_tracking_asks_customer(monkeypatch, tracking_number):
+    called = []
+
+    def spy_call_tool(state, name, args):
+        called.append((name, args))
+        return {"found": True}
+
+    monkeypatch.setattr(graph_module, "call_tool", spy_call_tool)
+
+    result = graph_module.tracking_node({
+        "tracking_number": tracking_number,
+        "user_id": str(uuid4()),
+        "tenant_id": str(uuid4()),
+        "role": "customer",
+    })
+
+    assert called == []
+    assert result["answer"] == (
+        "Please provide your tracking number so I can look up the shipment."
+    )

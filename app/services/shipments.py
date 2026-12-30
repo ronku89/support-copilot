@@ -162,33 +162,6 @@ def list_shipments_by_order_id(
     return [_shipment_out(s) for s in rows]
 
 
-def get_shipment_by_id(
-    session: Session, tenant_id: UUID, shipment_id: UUID
-) -> dict:
-    """Tenant-scoped shipment detail without ownership check (agent/admin use)."""
-    shipment = session.scalars(
-        select(Shipment).where(
-            Shipment.tenant_id == tenant_id,
-            Shipment.id == shipment_id,
-        )
-    ).first()
-    if shipment is None:
-        raise ShipmentNotFoundError(f"Shipment {shipment_id} not found")
-
-    items = session.scalars(
-        select(ShipmentItem)
-        .where(
-            ShipmentItem.tenant_id == tenant_id,
-            ShipmentItem.shipment_id == shipment.id,
-        )
-        .order_by(ShipmentItem.created_at)
-    ).all()
-
-    out = _shipment_out(shipment)
-    out["items"] = [_shipment_item_out(i) for i in items]
-    return out
-
-
 def find_shipment_by_tracking_any(
     session: Session, tenant_id: UUID, tracking_number: str
 ) -> dict:
