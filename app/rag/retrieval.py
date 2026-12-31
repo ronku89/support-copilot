@@ -14,9 +14,13 @@ KEYWORD_SQL = text("""
     WITH q AS (
         SELECT replace(plainto_tsquery('english', :q)::text, '&', '|')::tsquery AS query
     )
-    SELECT id FROM chunks, q
-    WHERE chunks.tenant_id = :tenant_id AND search_vector @@ q.query
-    ORDER BY ts_rank_cd(search_vector, q.query) DESC
+    SELECT chunks.id FROM chunks, documents, q
+    WHERE chunks.tenant_id = :tenant_id
+      AND documents.tenant_id = :tenant_id
+      AND documents.id = chunks.document_id
+      AND documents.visibility = ANY(:visibilities)
+      AND chunks.search_vector @@ q.query
+    ORDER BY ts_rank_cd(chunks.search_vector, q.query) DESC
     LIMIT 20
 """)
 
@@ -32,14 +36,21 @@ def rrf(rankings: list[list], k: int = 60) -> list:
 
 
 @observe(name='retrieval', capture_input=False, capture_output=False)
-def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
+def search(tenant_id: UUID, question: str, limit: int = 5,
+           allowed_visibilities: list[str] | None = None) -> list[dict]:
+    if allowed_visibilities is None:
+        allowed_visibilities = ["public"]
     vector = embed([question], "RETRIEVAL_QUERY")[0]
 
     with tenant_session(tenant_id) as session:
-        by_meaning = nearest_chunk_ids(session, vector, tenant_id)
+        by_meaning = nearest_chunk_ids(
+            session, vector, tenant_id, allowed_visibilities=allowed_visibilities
+        )
 
         by_words = session.scalars(
-            KEYWORD_SQL, {"q": question, "tenant_id": str(tenant_id)}
+            KEYWORD_SQL,
+            {"q": question, "tenant_id": str(tenant_id),
+             "visibilities": allowed_visibilities},
         ).all()
 
         candidates = rrf([by_meaning, by_words])[:20]
@@ -58,6 +69,7 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
             .where(
                 Chunk.tenant_id == tenant_id,
                 Document.tenant_id == tenant_id,
+                Document.visibility.in_(allowed_visibilities),
                 Chunk.id.in_(candidates),
             )
         ).all()
@@ -74,4 +86,3 @@ def search(tenant_id: UUID, question: str, limit: int = 5) -> list[dict]:
     documents = [found[i] for i in candidates if i in found]
 
     return rerank(question, documents, limit)
-

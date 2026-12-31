@@ -58,10 +58,20 @@ Start infra:
 - docker compose ps
 - alembic upgrade head
 
+Seed (small, with reset):
+- python -m app.db.seed --profile small --reset
+
+Seed via one-off container:
+- docker compose --profile seed run --rm seed
+
+Ingest policies (needs PYTHONPATH set to repo root):
+- $env:PYTHONPATH = "C:\Users\ronak\projects\support-copilot"
+- python scripts\ingest_policies.py
+
 Activate venv and run tests:
-- .\.venv\Scripts\Activate.psa1
+- .\.venv\Scripts\Activate.ps1
 - python -m pytest -q
-- ruff check .
+- ruff check app tests
 
 Local note: Windows Docker Desktop port-forward adds ~1s Redis / ~2s Postgres
 latency per connection, so local suite is slow. CI (Linux) is fast. This is
@@ -69,7 +79,8 @@ environmental, not a code issue.
 
 CI: GitHub Actions `.github/workflows/ci.yml`. Runs on push to `main` with
 `GEMINI_API_KEY=""` (tests must be deterministic without a real key). Latest
-verified run: CI #23, commit `761a5d8`, Success (2m 47s).
+verified on main: CI #27 at `6a1b922`. Current work is on `wip/large-seed`
+(uncommitted) — CI not yet run there.
 
 ## D. Data model (high level)
 
@@ -80,8 +91,14 @@ pending multi-turn state), audit_logs, LangGraph checkpoint tables.
 
 Isolation: composite tenant FKs, PostgreSQL RLS on core tables (migration
 0011 adds WITH CHECK), `tenant_session` sets transaction-local
-`app.tenant_id. `tenants` table has no RLS (login needs tenant lookup) —
+`app.tenant_id`. `tenants` table has no RLS (login needs tenant lookup) —
 accepted risk.
+
+Visibility: `documents.visibility` (public/internal, default internal).
+Ingest requires frontmatter `visibility: public|internal`, strips it before
+chunking, fails closed on missing/invalid. Retrieval (vector, keyword,
+final selection) and cache key are scoped by visibility — customers see
+public only, staff see public+internal.
 
 ## E. RAG pipeline
 

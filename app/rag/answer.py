@@ -106,9 +106,15 @@ def _tenant_policy_source(tenant_id: UUID) -> dict | None:
         }
 
 
+def _scope_visibilities(visibility_scope: str) -> list[str]:
+    if visibility_scope == "public+internal":
+        return ["public", "internal"]
+    return ["public"]
+
+
 @observe(name='rag', capture_input=False, capture_output=False)
-def answer_question(tenant_id: UUID, question: str) -> dict:
-    sources = list(search(tenant_id, question))
+def answer_question(tenant_id: UUID, question: str, visibility_scope: str = "public") -> dict:
+    sources = list(search(tenant_id, question, allowed_visibilities=_scope_visibilities(visibility_scope)))
     if _is_refund_policy_question(question):
         policy_source = _tenant_policy_source(tenant_id)
         if policy_source is not None:

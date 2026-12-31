@@ -25,28 +25,20 @@ checkpoints, FlashRank, Langfuse, Ragas (dev-only), Pytest, Ruff,
 Docker Compose, GitHub Actions.
 
 
-## Current Git State (verified 2026-12-31, after CI fix)
+## Current Git State (as of 2026-12-31, wip/large-seed)
 
-- Branch: `main`
-- HEAD: `761a5d8` (test: mock rewrite_question in multi-turn chat tests)
-- `origin/main`: same as HEAD
-- Working tree: clean
-- Migrations: `alembic heads` → 0011 (head)
-- CI: GitHub Actions CI #23 (commit 761a5d8) — Success (2m 47s)
+- Branch: `wip/large-seed` (uncommitted changes; main at `6a1b922`)
+- Migrations: 0014 (head) — 0012 products catalog, 0013 users.customer_type,
+  0014 documents.visibility
+- CI: not run on this branch yet (main CI #27 green at 6a1b922)
 
-## Latest Verified Test Results (2026-12-31)
+## Latest Verified Results
 
-- Local `python -m pytest -q` (before mock fix) → 243 passed (423.95s)
-- Local `python -m pytest tests/test_chat_api.py -q` (after mock fix) → 23 passed
-- CI #23 (`GEMINI_API_KEY=""`, Linux runner) → Success; 8 previously-failing
-  multi-turn chat tests now pass because they mock
-  `app.agent.graph.rewrite_question` to identity
-- `ruff check .` → All checks passed
-
-Note: local tests are slow (~2.5min for test_chat_api.py) due to Windows
-Docker Desktop port-forward latency (~1s Redis, ~2s Postgres per connection).
-CI Linux runner is native and unaffected. This is environmental, not code.
-- `python -m pytest -q` → 243 passed (404.86s)  # after security hardening Phase 1-4
+- Targeted: `tests/test_answer.py` 20 passed; `tests/test_rag_security.py`
+  + `tests/test_redis.py` 21 passed; `ruff check app tests` clean
+- Small seed: `python -m app.db.seed --profile small --reset` OK
+- Ingest: 40 policy files uploaded (28 public, 12 internal), no 429
+- Full suite: pending run before commit
 
 ## Completed
 
@@ -99,10 +91,34 @@ CI Linux runner is native and unaffected. This is environmental, not code.
 ### Quality and CI
 - Retrieval evaluation script
 - Ragas evaluation script (dev-only dependency)
-- Automated pytest suite (243 tests)
+- Automated pytest suite
 - GitHub Actions CI workflow
 - Database migration and seed steps in CI
 - Ruff clean
+
+### Seed + policies (wip/large-seed, uncommitted)
+- Seed package refactor: `app/db/seed/` (`__init__`, `__main__`, `common`,
+  `small`, `large` skeleton, `generators`, `us_data`); old `seed.py` deleted
+- `python -m app.db.seed` CLI: `--profile small|large`, `--seed`,
+  `--ref-date`, `--reset` (delete Asteron + reseed, one transaction),
+  `--force`; role check requires SUPERUSER or BYPASSRLS
+- Migration 0013: `users.customer_type` (retail/wholesale) with retail
+  backfill before constraints; seed/tests set customer_type
+- Migration 0014: `documents.visibility` (public/internal, default internal,
+  check constraint)
+- Document visibility: frontmatter `visibility: public|internal` required
+  at ingest (missing/invalid = 400; frontmatter stripped before chunking);
+  DB default internal (fail closed)
+- Retrieval filter: vector search, keyword SQL, final selection, and cache
+  key all scoped by visibility; customers see public only, staff see
+  public+internal
+- Cache key includes tenant + visibility_scope + docs_version + digest
+- 40 detailed Asteron policy docs (28 public, 12 internal) with frontmatter
+- Faker added to `requirements-runtime.txt`; one-off `seed` service in
+  `compose.yaml` (profile `seed`)
+- Admin upload limit raised to 60 (customer 10)
+- Asteron-only: removed last Borealis reference
+- `delete_asteron_data` deletion order fixed (FK-safe)
 
 ## Security Hardening (Phase 1-4)
 
@@ -151,8 +167,9 @@ Total tests: 243 passed.
 3. Stronger prompt-injection defense (beyond regex).
 4. Expand evaluation framework (RAG, agent, security, business correctness).
 5. Document management improvements (versioning, deletion, re-ingestion).
-6. Production readiness (deployment, secrets, health checks, monitoring).
-7. Reproducible end-to-end demo and portfolio presentation.
+6. Large seed profile (`large.py` currently raises NotImplementedError).
+7. Production readiness (deployment, secrets, health checks, monitoring).
+8. Reproducible end-to-end demo and portfolio presentation.
 
 ## Important Decisions
 

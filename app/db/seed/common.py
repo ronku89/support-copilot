@@ -402,7 +402,7 @@ def ensure_audit_log(session, tenant, user, action, details):
 
 
 def delete_asteron_data(session):
-    """Delete all Asteron tenant data (for --reset). Never touches Borealis."""
+    """Delete all Asteron tenant data (for --reset)."""
     tenant = session.scalar(select(Tenant).where(Tenant.slug == "asteron"))
     if tenant is None:
         print("reset: asteron tenant not found, nothing to delete")
@@ -415,6 +415,14 @@ def delete_asteron_data(session):
         (CaseMessage, "case_messages"),
         (Payment, "payments"),
         (Inventory, "inventory"),
+        (ShipmentEvent, "shipment_events"),
+        (ShipmentItem, "shipment_items"),
+        (SupportCase, "support_cases"),
+        (Shipment, "shipments"),
+        (OrderItem, "order_items"),
+        (RefundRequest, "refund_requests"),
+        (AuditLog, "audit_logs"),
+        (Order, "orders"),
         (Product, "products"),
         (Category, "categories"),
         (Brand, "brands"),
@@ -423,14 +431,6 @@ def delete_asteron_data(session):
         (Document, "documents"),
         (Message, "messages"),
         (Conversation, "conversations"),
-        (ShipmentEvent, "shipment_events"),
-        (ShipmentItem, "shipment_items"),
-        (SupportCase, "support_cases"),
-        (Shipment, "shipments"),
-        (OrderItem, "order_items"),
-        (AuditLog, "audit_logs"),
-        (RefundRequest, "refund_requests"),
-        (Order, "orders"),
         (User, "users"),
     ]:
         n = session.execute(delete(model).where(model.tenant_id == tid)).rowcount

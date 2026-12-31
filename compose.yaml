@@ -23,6 +23,22 @@
       interval: 5s
       retries: 10
 
+  seed:
+    build: .
+    profiles: ["seed"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://copilot_owner:${POSTGRES_PASSWORD}@db:5432/copilot
+      APP_DATABASE_URL: postgresql+psycopg://copilot_app:${POSTGRES_PASSWORD}@db:5432/copilot
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./data:/app/data:ro
+      - ./scripts:/app/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "app.db.seed", "--profile", "small"]
+
   app:
     build: .
     env_file: .env

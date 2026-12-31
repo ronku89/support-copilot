@@ -207,9 +207,11 @@ class Document(TenantRow, Base):
     title: Mapped[str]
     content_hash: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="pending")
+    visibility: Mapped[str] = mapped_column(server_default="internal")
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         UniqueConstraint("tenant_id", "content_hash"),
+        CheckConstraint("visibility in ('public','internal')", name="visibility"),
     )
 
 

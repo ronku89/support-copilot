@@ -19,7 +19,7 @@ def test_rate_limit_blocks_extra_requests():
 def test_cache_is_per_tenant_and_invalidated(monkeypatch):
     calls = []
 
-    def fake(tenant_id, question):
+    def fake(tenant_id, question, *args, **kwargs):
         calls.append(tenant_id)
         return {"answer": "a", "citations": [{"title": "x"}]}
 

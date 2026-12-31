@@ -83,10 +83,14 @@ class ChatIn(BaseModel):
     conversation_id: UUID | None = None
 
 
+def _visibility_scope(user: User) -> str:
+    return "public" if user.role == "customer" else "public+internal"
+
+
 @router.post("/ask")
 def ask(body: AskIn, user: User = Depends(chat_limit)):
     try:
-        return cached_answer(user.tenant_id, body.question)
+        return cached_answer(user.tenant_id, body.question, _visibility_scope(user))
     except errors.APIError as e:
         raise HTTPException(502, f"AI service error ({e.code})")
 
