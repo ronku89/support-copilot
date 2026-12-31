@@ -1,42 +1,14 @@
+import json
+from pathlib import Path
+
 from sqlalchemy import select
 
 from app.db.models import Tenant
 from app.db.session import SessionLocal
 from app.rag.retrieval import search
 
-
-CASES = [
-    {
-        "company": "acme",
-        "question": "How many days after delivery can customers request a refund?",
-        "expected": "acme_refund_policy.md",
-    },
-    {
-        "company": "acme",
-        "question": "Are opened software products refundable?",
-        "expected": "acme_refund_policy.md",
-    },
-    {
-        "company": "acme",
-        "question": "How are refunds paid and how long does processing take?",
-        "expected": "acme_refund_policy.md",
-    },
-    {
-        "company": "globex",
-        "question": "How many days after delivery can customers request a refund?",
-        "expected": "globex_refund_policy.md",
-    },
-    {
-        "company": "globex",
-        "question": "Is a receipt required for a refund?",
-        "expected": "globex_refund_policy.md",
-    },
-    {
-        "company": "globex",
-        "question": "Are refunds paid as store credit?",
-        "expected": "globex_refund_policy.md",
-    },
-]
+DATASET = json.loads((Path(__file__).parent.parent / "eval" / "dataset.json").read_text(encoding="utf-8"))
+CASES = DATASET["rag_cases"]
 
 
 with SessionLocal() as session:
@@ -58,13 +30,13 @@ for case in CASES:
     )
 
     titles = [item["title"] for item in results]
-    success = case["expected"] in titles
+    success = case["expected_source"] in titles
 
     passed += int(success)
 
-    print(f"\nCompany: {case['company']}")
+    print(f"\n[{case['id']}] Company: {case['company']}")
     print(f"Question: {case['question']}")
-    print(f"Expected: {case['expected']}")
+    print(f"Expected: {case['expected_source']}")
     print(f"Retrieved: {titles}")
     print(f"Result: {'PASS' if success else 'FAIL'}")
 

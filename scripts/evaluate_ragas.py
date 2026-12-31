@@ -1,4 +1,6 @@
-﻿import asyncio
+import asyncio
+import json
+from pathlib import Path
 
 import instructor
 from google import genai
@@ -18,39 +20,8 @@ from app.db.session import SessionLocal
 from app.rag.answer import answer_question
 from app.rag.retrieval import search
 
-
-CASES = [
-    {
-        "company": "acme",
-        "question": "How many days after delivery can customers request a refund?",
-        "reference": "Customers can request a refund within 7 days of delivery.",
-    },
-    {
-        "company": "acme",
-        "question": "Are opened software products refundable?",
-        "reference": "Opened software products are not refundable.",
-    },
-    {
-        "company": "acme",
-        "question": "How are refunds paid and how long does processing take?",
-        "reference": "Refunds are paid to the original payment method within 5 business days.",
-    },
-    {
-        "company": "globex",
-        "question": "How many days after delivery can customers request a refund?",
-        "reference": "Customers can request a refund within 30 days of delivery.",
-    },
-    {
-        "company": "globex",
-        "question": "Is a receipt required for a refund?",
-        "reference": "A receipt is required for a refund.",
-    },
-    {
-        "company": "globex",
-        "question": "Are refunds paid as store credit?",
-        "reference": "Refunds are given as store credit.",
-    },
-]
+DATASET = json.loads((Path(__file__).parent.parent / "eval" / "dataset.json").read_text(encoding="utf-8"))
+CASES = DATASET["rag_cases"]
 
 
 async def score_with_retry(metric, metric_inputs, metric_name):
@@ -126,7 +97,7 @@ async def main():
         tenant_id = tenants[case["company"]]
         question = case["question"]
 
-        print(f"\n[{index}/{len(CASES)}] {case['company']}: {question}")
+        print(f"\n[{index}/{len(CASES)}] {case['id']} - {case['company']}: {question}")
 
         retrieved = search(tenant_id, question, limit=5)
         contexts = [item["content"] for item in retrieved]
