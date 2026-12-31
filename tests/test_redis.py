@@ -44,8 +44,8 @@ def test_login_limits_have_separate_ip_and_account_scopes(monkeypatch):
 
     monkeypatch.setattr(limits, "check_limit", fake_check_limit)
 
-    limits.check_login_limits("203.0.113.10", "Acme", "USER@acme.com")
-    limits.check_login_limits("203.0.113.10", "Acme", "other@acme.com")
+    limits.check_login_limits("203.0.113.10", "Asteron", "USER@asteron.com")
+    limits.check_login_limits("203.0.113.10", "Asteron", "other@asteron.com")
 
     assert calls[0][1:] == (30, 60)
     assert calls[1][1:] == (5, 60)
@@ -60,7 +60,7 @@ def test_login_limits_have_separate_ip_and_account_scopes(monkeypatch):
 
     # Redis keys do not expose raw IP/email values.
     assert "203.0.113.10" not in calls[0][0]
-    assert "USER@acme.com" not in calls[1][0]
+    assert "USER@asteron.com" not in calls[1][0]
 
 def test_account_limit_is_shared_across_different_ips(monkeypatch):
     from app.api import limits
@@ -72,8 +72,8 @@ def test_account_limit_is_shared_across_different_ips(monkeypatch):
 
     monkeypatch.setattr(limits, "check_limit", fake_check_limit)
 
-    limits.check_login_limits("203.0.113.10", "Acme", "USER@acme.com")
-    limits.check_login_limits("198.51.100.20", "ACME", "user@ACME.com")
+    limits.check_login_limits("203.0.113.10", "Asteron", "USER@asteron.com")
+    limits.check_login_limits("198.51.100.20", "ASTERON", "user@ASTERON.com")
 
     assert calls[0][0] != calls[2][0]  # Different IP counters
     assert calls[1][0] == calls[3][0]  # Same account counter

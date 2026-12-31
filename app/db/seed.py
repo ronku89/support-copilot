@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import create_engine, select
@@ -235,7 +235,6 @@ def seed_data():
     with Session(engine) as session, session.begin():
         # 1. Ensure tenants
         asteron = _ensure_tenant(session, "asteron", "Asteron", 7)
-        borealis = _ensure_tenant(session, "borealis", "Borealis", 14)
 
         # 2. Ensure users
         asteron_users = _ensure_users(
@@ -244,14 +243,7 @@ def seed_data():
             ["customer", "support_agent", "admin"],
             password_hash,
         )
-        borealis_users = _ensure_users(
-            session,
-            borealis,
-            ["customer", "support_agent"],
-            password_hash,
-        )
         asteron_customer = asteron_users["customer"]
-        borealis_customer = borealis_users["customer"]
         asteron_customer2 = _ensure_extra_customer(
             session, asteron, "customer2@asteron.com", password_hash
         )
@@ -317,17 +309,6 @@ def seed_data():
                 "status": "delivered",
                 "delivered_at": BASE_TIME + timedelta(days=1),
                 "amount": Decimal("79.99"),
-            },
-        )
-        bor_2001 = _ensure_order(
-            session,
-            borealis,
-            borealis_customer,
-            {
-                "order_number": "BOR-2001",
-                "status": "delivered",
-                "delivered_at": BASE_TIME + timedelta(days=1),
-                "amount": Decimal("89.99"),
             },
         )
 
@@ -416,20 +397,6 @@ def seed_data():
                 },
             ],
         )
-        bor_2001_items = _ensure_order_items(
-            session,
-            borealis,
-            bor_2001,
-            [
-                {
-                    "product_name": "Widget A",
-                    "sku": "WID-A",
-                    "quantity": 1,
-                    "unit_price": Decimal("89.99"),
-                    "line_total": Decimal("89.99"),
-                },
-            ],
-        )
 
         # 5. Ensure shipments
         ast_1001_ship = _ensure_shipment(
@@ -505,19 +472,6 @@ def seed_data():
                 "delivered_at": BASE_TIME + timedelta(days=1),
             },
         )
-        bor_2001_ship = _ensure_shipment(
-            session,
-            borealis,
-            bor_2001,
-            {
-                "carrier": "DHL",
-                "tracking_number": "DHLBOR2001",
-                "status": "delivered",
-                "shipped_at": BASE_TIME,
-                "estimated_delivery_at": BASE_TIME + timedelta(days=2),
-                "delivered_at": BASE_TIME + timedelta(days=1),
-            },
-        )
 
         # 6. Ensure shipment items
         _ensure_shipment_items(
@@ -582,16 +536,6 @@ def seed_data():
                 {"sku": "WID-A", "shipped_quantity": 1, "delivered_quantity": 1},
             ],
             ast_1005_items,
-        )
-        _ensure_shipment_items(
-            session,
-            borealis,
-            bor_2001_ship,
-            bor_2001,
-            [
-                {"sku": "WID-A", "shipped_quantity": 1, "delivered_quantity": 1},
-            ],
-            bor_2001_items,
         )
 
         # 7. Ensure shipment events
@@ -691,51 +635,6 @@ def seed_data():
                 {
                     "event_type": "partial_delivery",
                     "description": "Partial delivery - 1 of 2 items delivered",
-                    "location": "Customer address",
-                    "occurred_at": BASE_TIME + timedelta(days=1),
-                },
-            ],
-        )
-        _ensure_shipment_events(
-            session,
-            asteron,
-            ast_1005_ship,
-            [
-                {
-                    "event_type": "picked_up",
-                    "description": "Package picked up by carrier",
-                    "location": "Asteron Warehouse, NJ",
-                    "occurred_at": BASE_TIME,
-                },
-                {
-                    "event_type": "delivered",
-                    "description": "Package delivered",
-                    "location": "Customer address",
-                    "occurred_at": BASE_TIME + timedelta(days=1),
-                },
-            ],
-        )
-        # Borealis: delayed then delivered; exception is a historical event.
-        _ensure_shipment_events(
-            session,
-            borealis,
-            bor_2001_ship,
-            [
-                {
-                    "event_type": "picked_up",
-                    "description": "Package picked up by carrier",
-                    "location": "Borealis Warehouse, TX",
-                    "occurred_at": BASE_TIME,
-                },
-                {
-                    "event_type": "exception",
-                    "description": "Delivery delayed due to weather",
-                    "location": "Dallas, TX",
-                    "occurred_at": BASE_TIME + timedelta(hours=12),
-                },
-                {
-                    "event_type": "delivered",
-                    "description": "Package delivered after delay",
                     "location": "Customer address",
                     "occurred_at": BASE_TIME + timedelta(days=1),
                 },

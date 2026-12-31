@@ -91,7 +91,7 @@ def test_missing_delivery_date_is_blocked(support_data):
     assert "Delivery date is missing" in result["message"]
 
 
-def test_globex_30_day_refund_window(support_data):
+def test_other_tenant_30_day_refund_window(support_data):
     result = json.loads(
         get_tools(support_data.other_user)["create_refund_request"].invoke({
             "order_number": "FOREIGN-1001",

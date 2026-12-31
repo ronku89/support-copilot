@@ -31,6 +31,7 @@ def people(support_data, monkeypatch):
         order.status = "delivered"
         order.delivered_at = datetime.now(timezone.utc) - timedelta(days=2)
     agent_id = uuid4()
+    lead_id = uuid4()
     with Session(owner) as s, s.begin():
         s.add(
             User(
@@ -41,6 +42,16 @@ def people(support_data, monkeypatch):
                 role="support_agent",
             )
         )
+        s.add(
+            User(
+                id=lead_id,
+                tenant_id=support_data.tenant_id,
+                email="lead@test.com",
+                password_hash="x",
+                role="support_lead",
+            )
+        )
+    support_data.lead_id = lead_id
 
     def headers(user_id):
         token = create_token(str(user_id), str(support_data.tenant_id))

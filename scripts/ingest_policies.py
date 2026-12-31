@@ -10,37 +10,24 @@ client = TestClient(app)
 if not settings.seed_password:
     raise SystemExit("SEED_PASSWORD missing in .env")
 
-documents = [
-    ("acme", Path("data/acme_refund_policy.md")),
-    ("globex", Path("data/globex_refund_policy.md")),
-]
+login = client.post(
+    "/auth/login",
+    json={
+        "company": "asteron",
+        "email": "admin@asteron.com",
+        "password": settings.seed_password,
+    },
+)
 
-for company, path in documents:
-    login = client.post(
-        "/auth/login",
-        json={
-            "company": company,
-            "email": f"admin@{company}.com",
-            "password": settings.seed_password,
-        },
-    )
+if login.status_code != 200:
+    raise SystemExit(f"LOGIN FAILED: {login.status_code} {login.text}")
 
-    if login.status_code != 200:
-        print(company, "LOGIN FAILED:", login.status_code, login.text)
-        continue
+token = login.json()["access_token"]
 
-    token = login.json()["access_token"]
-
-    response = client.post(
-        "/documents",
-        headers={"Authorization": f"Bearer {token}"},
-        files={
-            "file": (
-                path.name,
-                path.read_bytes(),
-                "text/markdown",
-            )
-        },
-    )
-
-    print(company, response.status_code, response.json())
+path = Path("data/asteron_refund_policy.md")
+response = client.post(
+    "/documents",
+    headers={"Authorization": f"Bearer {token}"},
+    files={"file": (path.name, path.read_bytes(), "text/markdown")},
+)
+print("asteron", response.status_code, response.json())

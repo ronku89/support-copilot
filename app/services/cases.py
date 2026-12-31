@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.models import AuditLog, Order, SupportCase, User
+from app.core import clock
 
 
 class CaseNotFoundError(Exception):
@@ -211,7 +211,7 @@ def update_case(
     if status is not None and case.status != status:
         case.status = status
         if status == "resolved":
-            case.resolved_at = datetime.now(timezone.utc)
+            case.resolved_at = clock.now()
         elif status != "closed":
             case.resolved_at = None
         changes["status"] = status
@@ -225,7 +225,7 @@ def update_case(
         changes["assigned_to"] = str(assigned_to) if assigned_to else None
 
     if changes:
-        case.updated_at = datetime.now(timezone.utc)
+        case.updated_at = clock.now()
         session.add(
             AuditLog(
                 tenant_id=tenant_id,

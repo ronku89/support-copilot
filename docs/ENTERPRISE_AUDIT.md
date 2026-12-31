@@ -28,7 +28,7 @@
 - Full test suite: 68 passed.
 - Ruff: all checks passed.
 - git diff --check: no whitespace errors; Git emitted only LF-to-CRLF informational warnings.
-- Targeted Globex 30-day refund-window test: passed.
+- Targeted other-tenant 30-day refund-window test: passed.
 - These results validate the current local test environment; CI and deployment have not been revalidated in this audit.
 
 ## Confirmed limitations and pending work

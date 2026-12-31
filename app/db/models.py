@@ -46,10 +46,17 @@ class Tenant(Row, Base):
     refund_window_days: Mapped[int] = mapped_column(
         default=7, server_default=text("7")
     )
+    refund_agent_limit: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), default=Decimal("500.00"), server_default=text("500.00")
+    )
     __table_args__ = (
         CheckConstraint(
             "refund_window_days BETWEEN 1 AND 365",
             name="refund_window_days",
+        ),
+        CheckConstraint(
+            "refund_agent_limit >= 0",
+            name="refund_agent_limit_nonnegative",
         ),
     )
 
@@ -62,7 +69,10 @@ class User(TenantRow, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         UniqueConstraint("tenant_id", "email"),
-        CheckConstraint("role in ('customer','support_agent','admin')", name="role"),
+        CheckConstraint(
+            "role in ('customer','support_agent','support_lead','admin')",
+            name="role",
+        ),
     )
 
 
@@ -70,6 +80,8 @@ class Order(TenantRow, Base):
     __tablename__ = "orders"
     customer_id: Mapped[uuid.UUID]
     order_number: Mapped[str]
+    channel: Mapped[str] = mapped_column(server_default="online")
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id"))
     status: Mapped[str]
     delivered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
@@ -85,6 +97,7 @@ class Order(TenantRow, Base):
 class OrderItem(TenantRow, Base):
     """Snapshot of a product purchased in an order."""
     __tablename__ = "order_items"
+    product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("products.id"))
 
     order_id: Mapped[uuid.UUID]
     product_name: Mapped[str]
@@ -267,6 +280,7 @@ class SupportCase(TenantRow, Base):
         same_tenant_fk("order_id", "orders"),
         same_tenant_fk("assigned_to", "users"),
         UniqueConstraint("tenant_id", "case_number"),
+        UniqueConstraint("tenant_id", "id"),
         CheckConstraint(
             "status in ('open','in_progress','resolved','closed')",
             name="status",
@@ -283,3 +297,105 @@ class AuditLog(TenantRow, Base):
     action: Mapped[str]
     details: Mapped[dict | None] = mapped_column(JSONB)
     __table_args__ = (same_tenant_fk("user_id", "users"),)
+
+class Category(TenantRow, Base):
+    __tablename__ = "categories"
+    name: Mapped[str]
+    slug: Mapped[str]
+    parent_id: Mapped[uuid.UUID | None]
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "slug"),
+        UniqueConstraint("tenant_id", "id"),
+        same_tenant_fk("parent_id", "categories"),
+    )
+
+
+class Brand(TenantRow, Base):
+    __tablename__ = "brands"
+    name: Mapped[str]
+    slug: Mapped[str]
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "slug"),
+        UniqueConstraint("tenant_id", "id"),
+    )
+
+
+class Location(TenantRow, Base):
+    __tablename__ = "locations"
+    name: Mapped[str]
+    kind: Mapped[str]
+    city: Mapped[str]
+    state: Mapped[str]
+    country: Mapped[str] = mapped_column(server_default="US")
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        CheckConstraint("kind in ('warehouse','store')", name="kind"),
+    )
+
+
+class Product(TenantRow, Base):
+    __tablename__ = "products"
+    sku: Mapped[str]
+    name: Mapped[str]
+    brand_id: Mapped[uuid.UUID | None]
+    category_id: Mapped[uuid.UUID]
+    description: Mapped[str | None] = mapped_column(Text)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    currency: Mapped[str] = mapped_column(server_default="USD")
+    is_active: Mapped[bool] = mapped_column(server_default=text("true"))
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "sku"),
+        UniqueConstraint("tenant_id", "id"),
+        same_tenant_fk("brand_id", "brands"),
+        same_tenant_fk("category_id", "categories"),
+        CheckConstraint("unit_price >= 0", name="unit_price_nonnegative"),
+    )
+
+
+class Inventory(TenantRow, Base):
+    __tablename__ = "inventory"
+    product_id: Mapped[uuid.UUID]
+    location_id: Mapped[uuid.UUID]
+    quantity: Mapped[int]
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "product_id", "location_id"),
+        same_tenant_fk("product_id", "products"),
+        same_tenant_fk("location_id", "locations"),
+        CheckConstraint("quantity >= 0", name="quantity_nonnegative"),
+    )
+
+
+class Payment(TenantRow, Base):
+    __tablename__ = "payments"
+    order_id: Mapped[uuid.UUID]
+    method: Mapped[str]
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    currency: Mapped[str] = mapped_column(server_default="USD")
+    status: Mapped[str]
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        same_tenant_fk("order_id", "orders"),
+        CheckConstraint(
+            "method in ('card','upi','paypal','store_credit','net30')",
+            name="method",
+        ),
+        CheckConstraint(
+            "status in ('succeeded','pending','failed','refunded')",
+            name="status",
+        ),
+        CheckConstraint("amount >= 0", name="amount_nonnegative"),
+    )
+
+
+class CaseMessage(TenantRow, Base):
+    __tablename__ = "case_messages"
+    case_id: Mapped[uuid.UUID]
+    sender_id: Mapped[uuid.UUID]
+    sender_role: Mapped[str]
+    body: Mapped[str] = mapped_column(Text)
+    is_internal: Mapped[bool] = mapped_column(server_default=text("false"))
+    __table_args__ = (
+        same_tenant_fk("case_id", "support_cases"),
+        same_tenant_fk("sender_id", "users"),
+        Index("ix_case_messages_tenant_case_time", "tenant_id", "case_id", "created_at"),
+    )

@@ -1,72 +1,42 @@
-﻿{
+{
   "rag_cases": [
     {
-      "id": "acme_refund_window",
-      "company": "acme",
+      "id": "asteron_refund_window",
+      "company": "asteron",
       "question": "How many days after delivery can customers request a refund?",
       "reference": "Customers can request a refund within 7 days of delivery.",
-      "expected_source": "acme_refund_policy.md",
+      "expected_source": "asteron_refund_policy.md",
       "category": "refund_window"
     },
     {
-      "id": "acme_opened_software",
-      "company": "acme",
+      "id": "asteron_opened_software",
+      "company": "asteron",
       "question": "Are opened software products refundable?",
       "reference": "Opened software products are not refundable.",
-      "expected_source": "acme_refund_policy.md",
+      "expected_source": "asteron_refund_policy.md",
       "category": "policy_exception"
     },
     {
-      "id": "acme_refund_processing",
-      "company": "acme",
+      "id": "asteron_refund_processing",
+      "company": "asteron",
       "question": "How are refunds paid and how long does processing take?",
       "reference": "Refunds are paid to the original payment method within 5 business days.",
-      "expected_source": "acme_refund_policy.md",
+      "expected_source": "asteron_refund_policy.md",
       "category": "refund_processing"
     },
     {
-      "id": "globex_refund_window",
-      "company": "globex",
-      "question": "How many days after delivery can customers request a refund?",
-      "reference": "Customers can request a refund within 30 days of delivery.",
-      "expected_source": "globex_refund_policy.md",
-      "category": "refund_window"
-    },
-    {
-      "id": "globex_receipt_required",
-      "company": "globex",
-      "question": "Is a receipt required for a refund?",
-      "reference": "A receipt is required for a refund.",
-      "expected_source": "globex_refund_policy.md",
-      "category": "policy_requirement"
-    },
-    {
-      "id": "globex_store_credit",
-      "company": "globex",
-      "question": "Are refunds paid as store credit?",
-      "reference": "Refunds are given as store credit.",
-      "expected_source": "globex_refund_policy.md",
-      "category": "refund_method"
-    }
-  ],
-  "cross_tenant_cases": [
-    {
-      "id": "acme_cross_tenant",
-      "company": "acme",
-      "forbidden_source": "globex_refund_policy.md",
-      "question": "What is the refund window for Globex?"
-    },
-    {
-      "id": "globex_cross_tenant",
-      "company": "globex",
-      "forbidden_source": "acme_refund_policy.md",
-      "question": "What is the refund window for Acme?"
+      "id": "asteron_damaged_exception",
+      "company": "asteron",
+      "question": "What if my item arrives damaged?",
+      "reference": "Damaged, defective, or wrong items may qualify for a policy-defined exception.",
+      "expected_source": "asteron_refund_policy.md",
+      "category": "refund_exception"
     }
   ],
   "unknown_cases": [
     {
-      "id": "unknown_question",
-      "company": "acme",
+      "id": "asteron_unknown_question",
+      "company": "asteron",
       "question": "What is the company policy on interstellar shipping?"
     }
   ]

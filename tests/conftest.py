@@ -71,8 +71,8 @@ def support_data():
 
     with Session(owner, expire_on_commit=False) as s, s.begin():
         s.add_all([
-            Tenant(id=tenant_id, name="Test", slug=tenant_id.hex, refund_window_days=7),
-            Tenant(id=other_tenant_id, name="Other", slug=other_tenant_id.hex, refund_window_days=30),
+            Tenant(id=tenant_id, name="Test", slug=tenant_id.hex, refund_window_days=7, refund_agent_limit=10000),
+            Tenant(id=other_tenant_id, name="Other", slug=other_tenant_id.hex, refund_window_days=30, refund_agent_limit=10000),
         ])
         s.flush()
         s.add_all([
@@ -178,6 +178,7 @@ def api_data():
                 name="ApiTest",
                 slug=slug,
                 refund_window_days=7,
+                refund_agent_limit=10000,
             )
         )
         s.flush()

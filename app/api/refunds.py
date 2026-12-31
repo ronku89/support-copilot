@@ -9,12 +9,12 @@ from app.agent.checkpoint import checkpointer
 from app.agent.decisions import apply_decision
 from app.agent.graph import build_graph
 from app.api.deps import require_role
-from app.db.models import RefundRequest, User
+from app.db.models import RefundRequest, Tenant, User
 from app.db.session import tenant_session
 from app.guardrails import redact
 
 router = APIRouter(prefix="/refunds", tags=["refunds"])
-agent_only = require_role("support_agent")
+agent_only = require_role("support_agent", "support_lead")
 
 
 class DecisionIn(BaseModel):
@@ -46,11 +46,25 @@ def decide(refund_id: UUID, body: DecisionIn, user: User = Depends(agent_only)):
         if request.requested_by == user.id:
             raise HTTPException(403, "You cannot review your own request")
 
+        if user.role == "support_agent":
+            tenant = s.get(Tenant, user.tenant_id)
+            if tenant is not None and request.amount > tenant.refund_agent_limit:
+                raise HTTPException(
+                    403,
+                    f"Refund amount exceeds agent limit ({tenant.refund_agent_limit}). "
+                    "Escalate to a support lead.",
+                )
+
         thread_id = request.thread_id
         requester_id = request.requested_by
 
     if not thread_id:
-        message = apply_decision(user.tenant_id, refund_id, user.id, body.approved)
+        try:
+            message = apply_decision(user.tenant_id, refund_id, user.id, body.approved)
+        except PermissionError as exc:
+            raise HTTPException(403, str(exc))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc))
         return {"id": refund_id, "message": message}
 
     with checkpointer(user.tenant_id) as saver:

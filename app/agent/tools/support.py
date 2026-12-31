@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 from langchain_core.tools import tool
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from app.guardrails import redact
 from app.services import cases as cases_service
 from app.services import orders as orders_service
 from app.services import shipments as shipments_service
+from app.core import clock
 
 
 def build_support_tools(user):
@@ -151,7 +152,7 @@ def build_support_tools(user):
             if delivered_at.tzinfo is None:
                 delivered_at = delivered_at.replace(tzinfo=timezone.utc)
 
-            now = datetime.now(timezone.utc)
+            now = clock.now()
 
             if delivered_at > now:
                 return json.dumps({

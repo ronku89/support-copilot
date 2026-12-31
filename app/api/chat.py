@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -17,6 +16,7 @@ from app.db.session import tenant_session
 from app.rag.cache import cached_answer
 
 from app.guardrails import clean_input
+from app.core import clock
 
 SafeText = Annotated[str, Field(min_length=3, max_length=500), AfterValidator(clean_input)]
 
@@ -120,7 +120,7 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
         if prior_state:
             updated_at = prior_state.get("updated_at")
             if isinstance(updated_at, int):
-                age = datetime.now(timezone.utc).timestamp() - updated_at
+                age = clock.now().timestamp() - updated_at
                 if age > STATE_TTL_SECONDS:
                     _save_state(s, user.tenant_id, conversation_id, None)
                     prior_state = {}
@@ -190,7 +190,7 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
             merged = dict(prior_state)
             if pending_state.get("pending_intent"):
                 merged.update(pending_state)
-                merged["updated_at"] = int(datetime.now(timezone.utc).timestamp())
+                merged["updated_at"] = int(clock.now().timestamp())
                 _save_state(s, user.tenant_id, conversation_id, merged)
             else:
                 _save_state(s, user.tenant_id, conversation_id, None)
