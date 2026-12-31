@@ -48,11 +48,11 @@ def limit_data():
         ])
         s.flush()
         s.add_all([
-            User(id=customer_a, tenant_id=tenant_a, email=f"{customer_a}@test.com", password_hash="x", role="customer"),
+            User(id=customer_a, tenant_id=tenant_a, email=f"{customer_a}@test.com", password_hash="x", role="customer", customer_type="retail"),
             User(id=agent_a, tenant_id=tenant_a, email=f"{agent_a}@test.com", password_hash="x", role="support_agent"),
             User(id=lead_a, tenant_id=tenant_a, email=f"{lead_a}@test.com", password_hash="x", role="support_lead"),
             User(id=admin_a, tenant_id=tenant_a, email=f"{admin_a}@test.com", password_hash="x", role="admin"),
-            User(id=customer_b, tenant_id=tenant_b, email=f"{customer_b}@test.com", password_hash="x", role="customer"),
+            User(id=customer_b, tenant_id=tenant_b, email=f"{customer_b}@test.com", password_hash="x", role="customer", customer_type="retail"),
             User(id=agent_b, tenant_id=tenant_b, email=f"{agent_b}@test.com", password_hash="x", role="support_agent"),
         ])
         s.flush()

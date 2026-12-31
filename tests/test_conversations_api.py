@@ -1,4 +1,4 @@
-﻿from uuid import uuid4
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
@@ -97,7 +97,7 @@ def test_other_customer_cannot_read_conversation(support_data):
     with Session(owner) as s, s.begin():
         s.add(User(id=other_id, tenant_id=support_data.tenant_id,
                    email=f"conv-other-{other_id.hex}@test.com",
-                   password_hash="x", role="customer"))
+                   password_hash="x", role="customer", customer_type="retail"))
     try:
         other = {"Authorization": f"Bearer {create_token(str(other_id), str(support_data.tenant_id))}"}
         response = client.get(f"/conversations/{conv}/messages", headers=other)
@@ -117,7 +117,7 @@ def test_other_tenant_cannot_read_conversation(support_data):
         s.flush()
         s.add(User(id=other_user, tenant_id=other_tenant,
                    email=f"tenant-other-{other_user.hex}@test.com",
-                   password_hash="x", role="customer"))
+                   password_hash="x", role="customer", customer_type="retail"))
     try:
         other = {"Authorization": f"Bearer {create_token(str(other_user), str(other_tenant))}"}
         response = client.get(f"/conversations/{conv}/messages", headers=other)
@@ -142,7 +142,7 @@ def test_conversation_listing_excludes_other_users(support_data):
     with Session(owner) as s, s.begin():
         s.add(User(id=other_id, tenant_id=support_data.tenant_id,
                    email=f"list-other-{other_id.hex}@test.com",
-                   password_hash="x", role="customer"))
+                   password_hash="x", role="customer", customer_type="retail"))
     try:
         other = {"Authorization": f"Bearer {create_token(str(other_id), str(support_data.tenant_id))}"}
         response = client.get("/conversations", headers=other)

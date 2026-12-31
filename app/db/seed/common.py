@@ -44,7 +44,11 @@ def ensure_tenant(session, slug, name, refund_window_days, refund_agent_limit):
     return tenant
 
 
-def ensure_user(session, tenant, email, role, password_hash):
+def ensure_user(session, tenant, email, role, password_hash, customer_type=None):
+    if role == "customer" and customer_type is None:
+        customer_type = "retail"
+    if role != "customer":
+        customer_type = None
     user = session.scalar(
         select(User).where(User.tenant_id == tenant.id, User.email == email)
     )
@@ -52,13 +56,26 @@ def ensure_user(session, tenant, email, role, password_hash):
         user = User(
             tenant_id=tenant.id, email=email,
             password_hash=password_hash, role=role,
+            customer_type=customer_type,
         )
         session.add(user)
     else:
         user.password_hash = password_hash
         user.role = role
+        user.customer_type = customer_type
     session.flush()
     return user
+
+
+def assert_seed_role(session):
+    row = session.execute(
+        text("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user")
+    ).scalar()
+    if not row:
+        raise SystemExit(
+            "Seed requires a role with SUPERUSER or BYPASSRLS "
+            "(e.g. copilot_owner). Current role cannot bypass RLS."
+        )
 
 
 def ensure_category(session, tenant, name, slug, parent):

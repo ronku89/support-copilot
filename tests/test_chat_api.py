@@ -215,7 +215,7 @@ def test_another_customer_cannot_resume_refund_checkpoint(people, support_data, 
                 tenant_id=support_data.tenant_id,
                 email="other-customer@test.com",
                 password_hash="x",
-                role="customer",
+                role="customer", customer_type="retail",
             )
         )
 
@@ -580,7 +580,7 @@ def test_other_customer_cannot_continue_someone_elses_conversation(people, suppo
     other_id = uuid4()
     with Session(owner) as s, s.begin():
         s.add(User(id=other_id, tenant_id=support_data.tenant_id,
-                   email=f"intruder-{other_id.hex}@test.com", password_hash="x", role="customer"))
+                   email=f"intruder-{other_id.hex}@test.com", password_hash="x", role="customer", customer_type="retail"))
     try:
         other = {"Authorization": f"Bearer {create_token(str(other_id), str(support_data.tenant_id))}"}
 

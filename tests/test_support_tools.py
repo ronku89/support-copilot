@@ -431,7 +431,7 @@ def test_dedupe_does_not_cross_customer_or_tenant(support_data):
         from app.db.models import User
         s.add(User(id=other_customer.id, tenant_id=support_data.tenant_id,
                    email=f"other-{other_customer.id.hex}@test.com",
-                   password_hash="x", role="customer"))
+                   password_hash="x", role="customer", customer_type="retail"))
 
     try:
         other_result = json.loads(

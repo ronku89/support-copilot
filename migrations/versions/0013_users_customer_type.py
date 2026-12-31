@@ -15,6 +15,10 @@ depends_on = None
 def upgrade():
     op.add_column("users", sa.Column("customer_type", sa.String(), nullable=True))
     op.execute(
+        "UPDATE users SET customer_type = 'retail' "
+        "WHERE role = 'customer' AND customer_type IS NULL"
+    )
+    op.execute(
         "ALTER TABLE users ADD CONSTRAINT ck_users_customer_type "
         "CHECK (customer_type IS NULL OR customer_type IN ('retail','wholesale'))"
     )

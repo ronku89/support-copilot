@@ -90,9 +90,9 @@ def support_data():
         ])
         s.flush()
         s.add_all([
-            User(id=customer_id, tenant_id=tenant_id, email=f"{customer_id}@test.com", password_hash="x", role="customer"),
-            User(id=other_customer_id, tenant_id=tenant_id, email=f"{other_customer_id}@test.com", password_hash="x", role="customer"),
-            User(id=other_tenant_customer_id, tenant_id=other_tenant_id, email=f"{other_tenant_customer_id}@test.com", password_hash="x", role="customer"),
+            User(id=customer_id, tenant_id=tenant_id, email=f"{customer_id}@test.com", password_hash="x", role="customer", customer_type="retail"),
+            User(id=other_customer_id, tenant_id=tenant_id, email=f"{other_customer_id}@test.com", password_hash="x", role="customer", customer_type="retail"),
+            User(id=other_tenant_customer_id, tenant_id=other_tenant_id, email=f"{other_tenant_customer_id}@test.com", password_hash="x", role="customer", customer_type="retail"),
         ])
         s.flush()
         s.add_all([
@@ -204,6 +204,7 @@ def api_data():
                     email=email_customer,
                     password_hash=password_hash,
                     role="customer",
+                    customer_type="retail",
                 ),
                 User(
                     id=agent_id,

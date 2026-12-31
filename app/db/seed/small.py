@@ -53,7 +53,8 @@ def seed_small(session, ref_date: datetime, rng: random.Random, password_hash: s
     users = {}
     for i in range(1, 6):
         users[f"customer{i}"] = c.ensure_user(
-            session, tenant, f"customer{i}@asteron.com", "customer", password_hash
+            session, tenant, f"customer{i}@asteron.com", "customer", password_hash,
+            customer_type="retail",
         )
     for i in range(1, 4):
         users[f"agent{i}"] = c.ensure_user(
