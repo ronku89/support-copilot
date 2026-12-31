@@ -24,29 +24,28 @@ Alembic, Redis 8, Gemini (google-genai), LangGraph with Postgres
 checkpoints, FlashRank, Langfuse, Ragas (dev-only), Pytest, Ruff,
 Docker Compose, GitHub Actions.
 
-## Current Git State (verified 2026-12-30, after security hardening)
+
+## Current Git State (verified 2026-12-31, after CI fix)
 
 - Branch: `main`
-- HEAD: `c18cd62` (Merge PR #3 — support case API)
+- HEAD: `761a5d8` (test: mock rewrite_question in multi-turn chat tests)
 - `origin/main`: same as HEAD
-- Working tree has uncommitted local work (not committed, not pushed):
-  - Modified (app): agent/graph.py, agent/tools/support.py,
-    api/auth.py, api/chat.py, api/documents.py, api/health.py,
-    core/security.py, guardrails.py, main.py, middleware.py,
-    rag/answer.py, rag/retrieval.py, rag/vector_search.py
-  - Modified (tests): test_agent.py, test_answer.py, test_auth.py,
-    test_chat_api.py, test_guardrails.py, test_health.py,
-    test_rag_security.py, test_request_logging.py,
-    test_support_tools.py, test_vector_search.py
-  - Untracked: app/api/conversations.py, PROJECT_HANDOVER.md,
-    tests/test_conversations_api.py, tests/test_security_adversarial.py,
-    migrations/versions/0010_chunks_tenant_index.py,
-    migrations/versions/0011_rls_with_check.py
+- Working tree: clean
+- Migrations: `alembic heads` → 0011 (head)
+- CI: GitHub Actions CI #23 (commit 761a5d8) — Success (2m 47s)
 
-## Latest Verified Test Results (2026-12-30)
+## Latest Verified Test Results (2026-12-31)
 
-- `python -m pytest tests/test_conversations_api.py -q` → 7 passed (24.87s)
-- `python -m ruff check app tests` → All checks passed
+- Local `python -m pytest -q` (before mock fix) → 243 passed (423.95s)
+- Local `python -m pytest tests/test_chat_api.py -q` (after mock fix) → 23 passed
+- CI #23 (`GEMINI_API_KEY=""`, Linux runner) → Success; 8 previously-failing
+  multi-turn chat tests now pass because they mock
+  `app.agent.graph.rewrite_question` to identity
+- `ruff check .` → All checks passed
+
+Note: local tests are slow (~2.5min for test_chat_api.py) due to Windows
+Docker Desktop port-forward latency (~1s Redis, ~2s Postgres per connection).
+CI Linux runner is native and unaffected. This is environmental, not code.
 - `python -m pytest -q` → 243 passed (404.86s)  # after security hardening Phase 1-4
 
 ## Completed
