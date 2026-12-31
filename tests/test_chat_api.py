@@ -459,6 +459,7 @@ def test_multi_turn_case_collection_creates_linked_case(people, monkeypatch):
             Route(intent="case", order_number="TEST-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Open a case for my order",
@@ -495,6 +496,7 @@ def test_multi_turn_case_state_cleared_after_creation(people, monkeypatch):
             Route(intent="case", order_number="TEST-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Open a case for my order",
@@ -588,6 +590,7 @@ def test_duplicate_case_message_returns_existing_case(people, support_data, monk
         lambda q: Route(intent="case", case_subject="Damaged",
                         case_description="Broken", order_number="TEST-1001"),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Open a case for TEST-1001",
@@ -618,6 +621,7 @@ def test_multi_turn_order_lookup_after_asking(people, monkeypatch):
             Route(intent="order", order_number="TEST-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Where is my order?",
@@ -646,6 +650,7 @@ def test_multi_turn_tracking_after_asking(people, monkeypatch):
             Route(intent="tracking", tracking_number="TEST-TRK-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Track my shipment",
@@ -671,6 +676,7 @@ def test_multi_turn_refund_after_asking_reason(people, monkeypatch):
             Route(intent="refund", order_number="TEST-1001", reason="Damaged"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "I want a refund for TEST-1001",
@@ -698,6 +704,7 @@ def test_three_turn_case_subject_description_order(people, monkeypatch):
             Route(intent="case", order_number="TEST-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     t1 = client.post("/chat", headers=customer, json={"message": "Open a case"})
     assert t1.status_code == 200, t1.text
@@ -769,6 +776,7 @@ def test_expired_pending_state_is_ignored(people, monkeypatch):
             Route(intent="case", order_number="TEST-1001"),
         ]),
     )
+    monkeypatch.setattr("app.agent.graph.rewrite_question", lambda q, h: q)
 
     first = client.post("/chat", headers=customer, json={
         "message": "Open a case for my order",
