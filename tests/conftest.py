@@ -12,8 +12,15 @@ from app.core.redis import client
 from app.core.security import hasher
 from app.db.models import (
     AuditLog,
+    Brand,
+    CaseMessage,
+    Category,
+    Inventory,
+    Location,
     Order,
     OrderItem,
+    Payment,
+    Product,
     RefundRequest,
     Shipment,
     ShipmentEvent,
@@ -33,6 +40,13 @@ def clean_redis():
 
 def _cleanup_tenant_rows(conn, tenant_ids):
     params = {"t1": tenant_ids[0], "t2": tenant_ids[1]}
+    conn.execute(delete(CaseMessage).where(CaseMessage.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Payment).where(Payment.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Inventory).where(Inventory.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Product).where(Product.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Category).where(Category.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Brand).where(Brand.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Location).where(Location.tenant_id.in_(tenant_ids)))
     conn.execute(delete(ShipmentEvent).where(ShipmentEvent.tenant_id.in_(tenant_ids)))
     conn.execute(delete(ShipmentItem).where(ShipmentItem.tenant_id.in_(tenant_ids)))
     conn.execute(delete(SupportCase).where(SupportCase.tenant_id.in_(tenant_ids)))
