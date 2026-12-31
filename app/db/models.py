@@ -66,12 +66,22 @@ class User(TenantRow, Base):
     email: Mapped[str]
     password_hash: Mapped[str]
     role: Mapped[str]
+    customer_type: Mapped[str | None]
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         UniqueConstraint("tenant_id", "email"),
         CheckConstraint(
             "role in ('customer','support_agent','support_lead','admin')",
             name="role",
+        ),
+        CheckConstraint(
+            "customer_type IS NULL OR customer_type IN ('retail','wholesale')",
+            name="customer_type",
+        ),
+        CheckConstraint(
+            "(role = 'customer' AND customer_type IS NOT NULL) "
+            "OR (role != 'customer' AND customer_type IS NULL)",
+            name="customer_type_role",
         ),
     )
 
