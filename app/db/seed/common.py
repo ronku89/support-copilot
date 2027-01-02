@@ -8,6 +8,7 @@ from app.db.models import (
     CaseMessage,
     Category,
     Conversation,
+    Customer,
     Document,
     Chunk,
     Inventory,
@@ -49,6 +50,7 @@ def ensure_user(session, tenant, email, role, password_hash, customer_type=None)
         customer_type = "retail"
     if role != "customer":
         customer_type = None
+
     user = session.scalar(
         select(User).where(User.tenant_id == tenant.id, User.email == email)
     )
@@ -59,10 +61,37 @@ def ensure_user(session, tenant, email, role, password_hash, customer_type=None)
             customer_type=customer_type,
         )
         session.add(user)
+        session.flush()
     else:
         user.password_hash = password_hash
         user.role = role
         user.customer_type = customer_type
+
+    if role == "customer":
+        customer = None
+        if user.customer_id is not None:
+            customer = session.scalar(
+                select(Customer).where(
+                    Customer.tenant_id == tenant.id,
+                    Customer.id == user.customer_id,
+                )
+            )
+
+        if customer is None:
+            customer = Customer(
+                tenant_id=tenant.id,
+                customer_number=f"SEED-{email}",
+                display_name=None,
+                customer_type=customer_type,
+            )
+            session.add(customer)
+            session.flush()
+            user.customer_id = customer.id
+        else:
+            customer.customer_type = customer_type
+    else:
+        user.customer_id = None
+
     session.flush()
     return user
 
@@ -167,6 +196,10 @@ def ensure_inventory(session, tenant, product, location, qty):
 
 
 def ensure_order(session, tenant, customer, spec):
+    customer_id = customer.customer_id
+    if customer_id is None:
+        raise ValueError(f"Seed customer user {customer.email} has no customer identity")
+
     order = session.scalar(
         select(Order).where(
             Order.tenant_id == tenant.id,
@@ -175,7 +208,7 @@ def ensure_order(session, tenant, customer, spec):
     )
     if order is None:
         order = Order(
-            tenant_id=tenant.id, customer_id=customer.id,
+            tenant_id=tenant.id, customer_id=customer_id,
             order_number=spec["order_number"], status=spec["status"],
             delivered_at=spec.get("delivered_at"), amount=spec["amount"],
             channel=spec.get("channel", "online"),
@@ -183,7 +216,7 @@ def ensure_order(session, tenant, customer, spec):
         )
         session.add(order)
     else:
-        order.customer_id = customer.id
+        order.customer_id = customer_id
         order.status = spec["status"]
         order.amount = spec["amount"]
         order.delivered_at = spec.get("delivered_at")
@@ -320,6 +353,15 @@ def ensure_payment(session, tenant, order, method, status, processed_at):
 
 
 def ensure_refund(session, tenant, order, requested_by, reason, amount, status):
+    if requested_by.customer_id is None:
+        raise ValueError(
+            f"Refund actor {requested_by.email} has no customer identity"
+        )
+    if requested_by.tenant_id != tenant.id or order.tenant_id != tenant.id:
+        raise ValueError("Refund order and actor must belong to the seed tenant")
+    if requested_by.customer_id != order.customer_id:
+        raise ValueError("Refund actor must belong to the order's customer")
+
     existing = session.scalar(
         select(RefundRequest).where(
             RefundRequest.tenant_id == tenant.id,
@@ -340,10 +382,21 @@ def ensure_refund(session, tenant, order, requested_by, reason, amount, status):
 
 
 def ensure_case(session, tenant, customer, order, subject, description, status, priority):
+    customer_id = customer.customer_id
+    if customer_id is None:
+        raise ValueError(f"Seed customer user {customer.email} has no customer identity")
+    if customer.tenant_id != tenant.id:
+        raise ValueError("Case customer must belong to the seed tenant")
+    if order is not None:
+        if order.tenant_id != tenant.id:
+            raise ValueError("Case order must belong to the seed tenant")
+        if order.customer_id != customer_id:
+            raise ValueError("Case customer must own the linked order")
+
     existing = session.scalar(
         select(SupportCase).where(
             SupportCase.tenant_id == tenant.id,
-            SupportCase.customer_id == customer.id,
+            SupportCase.customer_id == customer_id,
             SupportCase.subject == subject,
         )
     )
@@ -351,7 +404,7 @@ def ensure_case(session, tenant, customer, order, subject, description, status, 
         return existing
     case = SupportCase(
         tenant_id=tenant.id, case_number=f"CASE-{session.query(SupportCase).count() + 1000}",
-        customer_id=customer.id,
+        customer_id=customer_id,
         order_id=order.id if order else None,
         subject=subject, description=description,
         status=status, priority=priority,
@@ -432,6 +485,7 @@ def delete_asteron_data(session):
         (Message, "messages"),
         (Conversation, "conversations"),
         (User, "users"),
+        (Customer, "customers"),
     ]:
         n = session.execute(delete(model).where(model.tenant_id == tid)).rowcount
         counts[name] = n

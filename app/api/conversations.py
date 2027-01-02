@@ -8,7 +8,7 @@ from app.db.models import Conversation, Message, User
 from app.db.session import tenant_session
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
-authenticated = require_role("customer", "support_agent", "admin")
+authenticated = require_role("customer")
 
 STATE_ROLE = "state"
 TITLE_MAX = 80
@@ -59,7 +59,7 @@ def list_conversations(limit: int = 20, offset: int = 0,
                   last_activity.c.conversation_id == Conversation.id, isouter=True)
             .where(
                 Conversation.tenant_id == user.tenant_id,
-                Conversation.user_id == user.id,
+                Conversation.customer_id == user.customer_id,
             )
             .order_by(func.coalesce(last_activity.c.last_message_at,
                                     Conversation.created_at).desc())
@@ -82,7 +82,7 @@ def list_conversations(limit: int = 20, offset: int = 0,
 def list_messages(conversation_id: UUID, user: User = Depends(authenticated)):
     with tenant_session(user.tenant_id) as s:
         conv = s.get(Conversation, conversation_id)
-        if conv is None or conv.tenant_id != user.tenant_id or conv.user_id != user.id:
+        if conv is None or conv.tenant_id != user.tenant_id or conv.customer_id != user.customer_id:
             raise HTTPException(404, "Conversation not found")
         rows = s.scalars(
             select(Message)

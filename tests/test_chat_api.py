@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.graph import Route
 from app.core.security import create_token
-from app.db.models import Conversation, Message, Order, User
+from app.db.models import Customer, Conversation, Message, Order, User
 from app.main import app
 from test_support_tools import owner
 
@@ -578,9 +578,24 @@ def test_other_customer_cannot_continue_someone_elses_conversation(people, suppo
     conversation_id = first.json()["conversation_id"]
 
     other_id = uuid4()
+    other_customer_id = uuid4()
     with Session(owner) as s, s.begin():
-        s.add(User(id=other_id, tenant_id=support_data.tenant_id,
-                   email=f"intruder-{other_id.hex}@test.com", password_hash="x", role="customer", customer_type="retail"))
+        s.add(Customer(
+            id=other_customer_id,
+            tenant_id=support_data.tenant_id,
+            customer_number=f"TEST-{other_customer_id.hex}",
+            customer_type="retail",
+        ))
+        s.flush()
+        s.add(User(
+            id=other_id,
+            tenant_id=support_data.tenant_id,
+            email=f"intruder-{other_id.hex}@test.com",
+            password_hash="x",
+            role="customer",
+            customer_type="retail",
+            customer_id=other_customer_id,
+        ))
     try:
         other = {"Authorization": f"Bearer {create_token(str(other_id), str(support_data.tenant_id))}"}
 
@@ -592,7 +607,64 @@ def test_other_customer_cannot_continue_someone_elses_conversation(people, suppo
     finally:
         with owner.begin() as conn:
             conn.execute(delete(User).where(User.id == other_id))
+            conn.execute(delete(Customer).where(Customer.id == other_customer_id))
 
+
+
+def test_linked_customer_account_can_continue_conversation(
+    people, support_data, monkeypatch
+):
+    customer, _ = people
+
+    monkeypatch.setattr(
+        "app.api.chat.classify",
+        lambda q: Route(intent="other"),
+    )
+    monkeypatch.setattr(
+        "app.agent.graph.rewrite_question",
+        lambda question, history: question,
+    )
+
+    first = client.post(
+        "/chat",
+        headers=customer,
+        json={"message": "Hello from my first account"},
+    )
+    assert first.status_code == 200, first.text
+    conversation_id = first.json()["conversation_id"]
+
+    linked_user_id = uuid4()
+    with Session(owner) as s, s.begin():
+        s.add(User(
+            id=linked_user_id,
+            tenant_id=support_data.tenant_id,
+            email=f"linked-chat-{linked_user_id.hex}@test.com",
+            password_hash="x",
+            role="customer",
+            customer_type="retail",
+            customer_id=support_data.customer_id,
+        ))
+
+    linked_headers = {
+        "Authorization": (
+            f"Bearer {create_token(str(linked_user_id), str(support_data.tenant_id))}"
+        )
+    }
+
+    try:
+        second = client.post(
+            "/chat",
+            headers=linked_headers,
+            json={
+                "message": "Continue my previous conversation",
+                "conversation_id": conversation_id,
+            },
+        )
+        assert second.status_code == 200, second.text
+        assert second.json()["conversation_id"] == conversation_id
+    finally:
+        with owner.begin() as conn:
+            conn.execute(delete(User).where(User.id == linked_user_id))
 
 def test_duplicate_case_message_returns_existing_case(people, support_data, monkeypatch):
     customer, _ = people

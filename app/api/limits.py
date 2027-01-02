@@ -4,7 +4,7 @@ import logging
 from fastapi import Depends, HTTPException, Request
 from redis.exceptions import RedisError
 
-from app.api.deps import current_user
+from app.api.deps import current_user, require_role
 from app.core.config import settings
 from app.core.redis import client
 from app.db.models import User
@@ -59,6 +59,11 @@ def check_login_limits(client_ip: str, company: str, email: str) -> None:
 
 
 def chat_limit(user: User = Depends(current_user)) -> User:
+    check_limit(f"chat:{user.id}", 20)
+    return user
+
+
+def customer_chat_limit(user: User = Depends(require_role("customer"))) -> User:
     check_limit(f"chat:{user.id}", 20)
     return user
 

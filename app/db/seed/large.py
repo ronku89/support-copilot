@@ -3,13 +3,14 @@ import uuid
 from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, inspect, select, text
 
 from app.db.models import (
     AuditLog,
     Brand,
     CaseMessage,
     Category,
+    Customer,
     Inventory,
     Location,
     Order,
@@ -28,7 +29,7 @@ from app.db.seed import generators as g
 from app.db.seed import us_data as us
 
 NAMESPACE = uuid.UUID("6f1c2a9e-3b7d-4c8a-9e2f-1a2b3c4d5e6f")
-BATCH = 500
+BATCH = 2000
 
 # Base counts (scale=1.0)
 BASE = {
@@ -72,8 +73,24 @@ def _n(base: int, scale: float) -> int:
 
 
 def _batch(session, objs):
-    session.add_all(objs)
-    session.flush()
+    if not objs:
+        return
+
+    table = type(objs[0]).__table__
+    groups = {}
+
+    for obj in objs:
+        state = inspect(obj)
+        row = {
+            attr.key: state.dict[attr.key]
+            for attr in state.mapper.column_attrs
+            if attr.key in state.dict
+        }
+        groups.setdefault(tuple(row.keys()), []).append(row)
+
+    for rows in groups.values():
+        for start in range(0, len(rows), BATCH):
+            session.execute(insert(table), rows[start:start + BATCH])
 
 
 def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: int = 42):
@@ -101,40 +118,58 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     n_case_msgs = _n(BASE["case_messages"], scale)
     n_audit = _n(BASE["audit_logs"], scale)
 
-    # ---- users (deterministic uuid5)
-    customers = []
+    # ---- customer identities and login users (deterministic uuid5)
+    customer_records = []
+    customer_users = []
     for i in range(n_cust):
         ctype = "wholesale" if i < n_ws else "retail"
-        customers.append(User(
+        customer_id = _id(seed, f"customer_identity:{i}")
+        customer_records.append(Customer(
+            id=customer_id,
+            tenant_id=tenant.id,
+            customer_number=f"AST-CUST-{i:06d}",
+            display_name=None,
+            customer_type=ctype,
+        ))
+        customer_users.append(User(
             id=_id(seed, f"customer:{i}"),
             tenant_id=tenant.id,
             email=f"customer{i}@example.com",
             password_hash=password_hash,
             role="customer",
             customer_type=ctype,
+            customer_id=customer_id,
         ))
+
+    _batch(session, customer_records)
+    _batch(session, customer_users)
+
+    customer_user_by_identity = {
+        user.customer_id: user for user in customer_users
+    }
+
+    staff_users = []
     for i in range(n_agents):
-        customers.append(User(
+        staff_users.append(User(
             id=_id(seed, f"agent:{i}"), tenant_id=tenant.id,
             email=f"agent{i}@asteron.example.com",
             password_hash=password_hash, role="support_agent",
         ))
     for i in range(n_leads):
-        customers.append(User(
+        staff_users.append(User(
             id=_id(seed, f"lead:{i}"), tenant_id=tenant.id,
             email=f"lead{i}@asteron.example.com",
             password_hash=password_hash, role="support_lead",
         ))
     for i in range(n_admins):
-        customers.append(User(
+        staff_users.append(User(
             id=_id(seed, f"admin:{i}"), tenant_id=tenant.id,
-            email=f"admin{i}@asteron.example.com",
+            email="admin@asteron.com" if i == 0 else f"admin{i}@asteron.example.com",
             password_hash=password_hash, role="admin",
         ))
-    _batch(session, customers)
+    _batch(session, staff_users)
 
-    customer_ids = [u.id for u in customers if u.role == "customer"]
-    admin_ids = [u.id for u in customers if u.role == "admin"]
+    admin_ids = [u.id for u in staff_users if u.role == "admin"]
 
     # ---- categories (8 top + 16 sub)
     cat_ids = {}
@@ -239,7 +274,7 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     order_total = {}
     for i in range(n_orders):
         oid = _id(seed, f"order:{i}")
-        cust = customers[i % len(customer_ids)]
+        cust = customer_records[i % len(customer_records)]
         order_num = f"AST-L-{i:07d}"
         dt = g.order_datetime(rng, ref, months_back_max=18)
         delivered_at = dt + timedelta(days=rng.randint(2, 7))
@@ -281,9 +316,16 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     for i in range(0, len(items), BATCH):
         _batch(session, items[i:i + BATCH])
 
-    # update order amounts
-    for oid, total in order_total.items():
-        session.query(Order).filter(Order.id == oid).update({"amount": total})
+    # update order amounts in one SQL
+    session.execute(
+        text(
+            "UPDATE orders SET amount = sub.total "
+            "FROM (SELECT order_id, SUM(line_total) AS total FROM order_items "
+            "      WHERE tenant_id = :tid GROUP BY order_id) sub "
+            "WHERE orders.id = sub.order_id AND orders.tenant_id = :tid"
+        ),
+        {"tid": str(tenant.id)},
+    )
     session.flush()
 
     # ---- shipments (for online orders) + items + events
@@ -306,18 +348,30 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     for i in range(0, len(shipments), BATCH):
         _batch(session, shipments[i:i + BATCH])
 
-    # shipment items (one per shipment for simplicity)
+    # shipment items (one per shipment; bulk fetch first item per order)
+    first_item_by_order = {}
+    for order_id, item_id, quantity in session.execute(
+        select(
+            OrderItem.order_id,
+            OrderItem.id,
+            OrderItem.quantity,
+        ).where(OrderItem.tenant_id == tenant.id).order_by(
+            OrderItem.order_id, OrderItem.id
+        )
+    ):
+        first_item_by_order.setdefault(order_id, (item_id, quantity))
     ship_items = []
     for i, sid in enumerate(shipment_ids):
         oid = online_orders[i].id
-        oi = session.scalar(select(OrderItem).where(OrderItem.order_id == oid).limit(1))
-        if oi is None:
+        item_data = first_item_by_order.get(oid)
+        if item_data is None:
             continue
+        item_id, quantity = item_data
         ship_items.append(ShipmentItem(
             id=_id(seed, f"shipitem:{i}"), tenant_id=tenant.id,
-            order_id=oid, shipment_id=sid, order_item_id=oi.id,
-            shipped_quantity=oi.quantity,
-            delivered_quantity=oi.quantity if online_orders[i].delivered_at else 0,
+            order_id=oid, shipment_id=sid, order_item_id=item_id,
+            shipped_quantity=quantity,
+            delivered_quantity=quantity if online_orders[i].delivered_at else 0,
         ))
     for i in range(0, len(ship_items), BATCH):
         _batch(session, ship_items[i:i + BATCH])
@@ -359,7 +413,8 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
         o = delivered[i]
         refunds.append(RefundRequest(
             id=_id(seed, f"refund:{i}"), tenant_id=tenant.id,
-            order_id=o.id, requested_by=o.customer_id,
+            order_id=o.id,
+            requested_by=customer_user_by_identity[o.customer_id].id,
             amount=order_total.get(o.id, Decimal("0")),
             reason=rng.choice(["Damaged", "Wrong item", "Changed mind"]),
             status=rng.choice(["pending", "approved", "rejected"]),
@@ -372,11 +427,10 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     case_ids = []
     for i in range(n_cases):
         cid = _id(seed, f"case:{i}")
-        cust = customers[i % len(customer_ids)]
         o = orders[i % len(orders)]
         cases.append(SupportCase(
             id=cid, tenant_id=tenant.id, case_number=f"CASE-L-{i:06d}",
-            customer_id=cust.id, order_id=o.id,
+            customer_id=o.customer_id, order_id=o.id,
             subject=f"Support case {i}", description="Seeded support case",
             status=rng.choice(["open", "in_progress", "resolved", "closed"]),
             priority=rng.choice(["low", "normal", "high"]),
@@ -388,7 +442,7 @@ def seed_large(session, ref_date, rng, password_hash, scale: float = 1.0, seed: 
     case_msgs = []
     for i in range(n_case_msgs):
         cid = case_ids[i % len(case_ids)]
-        sender = customers[i % len(customer_ids)]
+        sender = customer_users[i % len(customer_users)]
         is_internal = i % 4 == 0
         case_msgs.append(CaseMessage(
             id=_id(seed, f"casemsg:{i}"), tenant_id=tenant.id,
@@ -417,7 +471,8 @@ def consistency_report(session, tenant_id) -> dict:
     """Return a report dict with counts and consistency checks."""
     counts = {}
     for model, name in [
-        (User, "users"), (Category, "categories"), (Brand, "brands"),
+        (User, "users"), (Customer, "customers"),
+        (Category, "categories"), (Brand, "brands"),
         (Location, "locations"), (Product, "products"), (Inventory, "inventory"),
         (Order, "orders"), (OrderItem, "order_items"), (Shipment, "shipments"),
         (ShipmentItem, "shipment_items"), (ShipmentEvent, "shipment_events"),
@@ -440,6 +495,65 @@ def consistency_report(session, tenant_id) -> dict:
     )
     checks["order_total_vs_items"] = (Decimal(order_total) == Decimal(item_total),
                                       str(order_total), str(item_total))
+
+    customer_ids = select(Customer.id).where(Customer.tenant_id == tenant_id)
+
+    missing_customer_identity = session.scalar(
+        select(func.count()).select_from(User)
+        .where(
+            User.tenant_id == tenant_id,
+            User.role == "customer",
+            User.customer_id.is_(None),
+        )
+    )
+    invalid_customer_identity = session.scalar(
+        select(func.count()).select_from(User)
+        .where(
+            User.tenant_id == tenant_id,
+            User.role == "customer",
+            User.customer_id.is_not(None),
+            ~User.customer_id.in_(customer_ids),
+        )
+    )
+    orphan_orders = session.scalar(
+        select(func.count()).select_from(Order)
+        .where(
+            Order.tenant_id == tenant_id,
+            ~Order.customer_id.in_(customer_ids),
+        )
+    )
+    orphan_cases = session.scalar(
+        select(func.count()).select_from(SupportCase)
+        .where(
+            SupportCase.tenant_id == tenant_id,
+            ~SupportCase.customer_id.in_(customer_ids),
+        )
+    )
+    checks["customer_identity_refs"] = (
+        missing_customer_identity == 0 and invalid_customer_identity == 0,
+        missing_customer_identity,
+        invalid_customer_identity,
+    )
+    checks["order_customer_refs"] = (orphan_orders == 0, orphan_orders)
+    checks["case_customer_refs"] = (orphan_cases == 0, orphan_cases)
+
+    mismatched_case_orders = session.scalar(
+        select(func.count()).select_from(SupportCase)
+        .join(
+            Order,
+            (Order.tenant_id == SupportCase.tenant_id)
+            & (Order.id == SupportCase.order_id),
+        )
+        .where(
+            SupportCase.tenant_id == tenant_id,
+            SupportCase.order_id.is_not(None),
+            SupportCase.customer_id != Order.customer_id,
+        )
+    )
+    checks["case_order_customer_match"] = (
+        mismatched_case_orders == 0,
+        mismatched_case_orders,
+    )
 
     refunds = counts["refund_requests"]
     checks["refunds_le_orders"] = refunds <= counts["orders"]

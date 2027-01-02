@@ -162,6 +162,7 @@ def test_support_agent_can_lookup_any_order_in_own_tenant(support_data):
     agent = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="support_agent",
     )
     result = json.loads(
@@ -176,6 +177,7 @@ def test_admin_can_lookup_any_order_in_own_tenant(support_data):
     admin = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="admin",
     )
     result = json.loads(
@@ -190,6 +192,7 @@ def test_support_agent_cannot_lookup_other_tenant_order(support_data):
     agent = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="support_agent",
     )
     result = json.loads(
@@ -204,6 +207,7 @@ def test_support_agent_can_view_any_tracking_in_own_tenant(support_data):
     agent = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="support_agent",
     )
     result = json.loads(
@@ -227,6 +231,7 @@ def test_unknown_role_is_rejected(support_data):
     unknown = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="super_admin",
     )
     with pytest.raises(PermissionError, match="role"):
@@ -237,6 +242,7 @@ def test_support_agent_cannot_create_refund_request(support_data):
     agent = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="support_agent",
     )
     result = json.loads(
@@ -253,6 +259,7 @@ def test_admin_cannot_create_refund_request(support_data):
     admin = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="admin",
     )
     result = json.loads(
@@ -320,6 +327,7 @@ def test_support_agent_cannot_create_support_case(support_data):
     agent = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="support_agent",
     )
     result = json.loads(
@@ -336,6 +344,7 @@ def test_admin_cannot_create_support_case(support_data):
     admin = SimpleNamespace(
         id=support_data.id,
         tenant_id=support_data.tenant_id,
+        customer_id=None,
         role="admin",
     )
     result = json.loads(
@@ -424,14 +433,28 @@ def test_dedupe_does_not_cross_customer_or_tenant(support_data):
 
     other_customer = SimpleNamespace(
         id=uuid4(),
+        customer_id=uuid4(),
         tenant_id=support_data.tenant_id,
         role="customer",
     )
     with Session(owner) as s, s.begin():
-        from app.db.models import User
-        s.add(User(id=other_customer.id, tenant_id=support_data.tenant_id,
-                   email=f"other-{other_customer.id.hex}@test.com",
-                   password_hash="x", role="customer", customer_type="retail"))
+        from app.db.models import Customer, User
+        s.add(Customer(
+            id=other_customer.customer_id,
+            tenant_id=support_data.tenant_id,
+            customer_number=f"TEST-{other_customer.customer_id.hex}",
+            customer_type="retail",
+        ))
+        s.flush()
+        s.add(User(
+            id=other_customer.id,
+            tenant_id=support_data.tenant_id,
+            email=f"other-{other_customer.id.hex}@test.com",
+            password_hash="x",
+            role="customer",
+            customer_type="retail",
+            customer_id=other_customer.customer_id,
+        ))
 
     try:
         other_result = json.loads(
@@ -449,9 +472,14 @@ def test_dedupe_does_not_cross_customer_or_tenant(support_data):
                 SupportCase.subject == "Damaged item")).all()
             assert len(rows) >= 2
     finally:
-        from app.db.models import AuditLog, SupportCase, User as _User
+        from app.db.models import AuditLog, Customer, SupportCase, User as _User
         from sqlalchemy import delete as _delete
         with owner.begin() as conn:
             conn.execute(_delete(AuditLog).where(AuditLog.user_id == other_customer.id))
-            conn.execute(_delete(SupportCase).where(SupportCase.customer_id == other_customer.id))
+            conn.execute(_delete(SupportCase).where(
+                SupportCase.customer_id == other_customer.customer_id
+            ))
             conn.execute(_delete(_User).where(_User.id == other_customer.id))
+            conn.execute(_delete(Customer).where(
+                Customer.id == other_customer.customer_id
+            ))

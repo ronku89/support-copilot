@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_token
 from app.db.models import (
     AuditLog,
+    Customer,
     Order,
     RefundRequest,
     Tenant,
@@ -25,10 +26,12 @@ def limit_data():
     tenant_a = uuid4()
     tenant_b = uuid4()
     customer_a = uuid4()
+    customer_identity_a = uuid4()
     agent_a = uuid4()
     lead_a = uuid4()
     admin_a = uuid4()
     customer_b = uuid4()
+    customer_identity_b = uuid4()
     agent_b = uuid4()
     order_small = uuid4()
     order_mid = uuid4()
@@ -48,20 +51,25 @@ def limit_data():
         ])
         s.flush()
         s.add_all([
-            User(id=customer_a, tenant_id=tenant_a, email=f"{customer_a}@test.com", password_hash="x", role="customer", customer_type="retail"),
+            Customer(id=customer_identity_a, tenant_id=tenant_a, customer_number=f"LIMIT-{tenant_a.hex}", customer_type="retail"),
+            Customer(id=customer_identity_b, tenant_id=tenant_b, customer_number=f"LIMIT-{tenant_b.hex}", customer_type="retail"),
+        ])
+        s.flush()
+        s.add_all([
+            User(id=customer_a, tenant_id=tenant_a, customer_id=customer_identity_a, email=f"{customer_a}@test.com", password_hash="x", role="customer", customer_type="retail"),
             User(id=agent_a, tenant_id=tenant_a, email=f"{agent_a}@test.com", password_hash="x", role="support_agent"),
             User(id=lead_a, tenant_id=tenant_a, email=f"{lead_a}@test.com", password_hash="x", role="support_lead"),
             User(id=admin_a, tenant_id=tenant_a, email=f"{admin_a}@test.com", password_hash="x", role="admin"),
-            User(id=customer_b, tenant_id=tenant_b, email=f"{customer_b}@test.com", password_hash="x", role="customer", customer_type="retail"),
+            User(id=customer_b, tenant_id=tenant_b, customer_id=customer_identity_b, email=f"{customer_b}@test.com", password_hash="x", role="customer", customer_type="retail"),
             User(id=agent_b, tenant_id=tenant_b, email=f"{agent_b}@test.com", password_hash="x", role="support_agent"),
         ])
         s.flush()
         s.add_all([
-            Order(id=order_small, tenant_id=tenant_a, customer_id=customer_a, order_number="LIM-A-SMALL", status="delivered", amount=Decimal("100.00")),
-            Order(id=order_mid, tenant_id=tenant_a, customer_id=customer_a, order_number="LIM-A-MID", status="delivered", amount=Decimal("600.00")),
-            Order(id=order_large, tenant_id=tenant_a, customer_id=customer_a, order_number="LIM-A-LARGE", status="delivered", amount=Decimal("1500.00")),
-            Order(id=order_b_mid, tenant_id=tenant_b, customer_id=customer_b, order_number="LIM-B-MID", status="delivered", amount=Decimal("600.00")),
-            Order(id=order_self, tenant_id=tenant_a, customer_id=customer_a, order_number="LIM-A-SELF", status="delivered", amount=Decimal("100.00")),
+            Order(id=order_small, tenant_id=tenant_a, customer_id=customer_identity_a, order_number="LIM-A-SMALL", status="delivered", amount=Decimal("100.00")),
+            Order(id=order_mid, tenant_id=tenant_a, customer_id=customer_identity_a, order_number="LIM-A-MID", status="delivered", amount=Decimal("600.00")),
+            Order(id=order_large, tenant_id=tenant_a, customer_id=customer_identity_a, order_number="LIM-A-LARGE", status="delivered", amount=Decimal("1500.00")),
+            Order(id=order_b_mid, tenant_id=tenant_b, customer_id=customer_identity_b, order_number="LIM-B-MID", status="delivered", amount=Decimal("600.00")),
+            Order(id=order_self, tenant_id=tenant_a, customer_id=customer_identity_a, order_number="LIM-A-SELF", status="delivered", amount=Decimal("100.00")),
         ])
         s.flush()
         s.add_all([
@@ -94,6 +102,7 @@ def limit_data():
         conn.execute(delete(AuditLog).where(AuditLog.tenant_id.in_([tenant_a, tenant_b])))
         conn.execute(delete(Order).where(Order.tenant_id.in_([tenant_a, tenant_b])))
         conn.execute(delete(User).where(User.tenant_id.in_([tenant_a, tenant_b])))
+        conn.execute(delete(Customer).where(Customer.tenant_id.in_([tenant_a, tenant_b])))
         conn.execute(delete(Tenant).where(Tenant.id.in_([tenant_a, tenant_b])))
 
 

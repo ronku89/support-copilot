@@ -40,7 +40,7 @@ def login(body: LoginIn, request: Request):
         user.password_hash if user else DUMMY_HASH,
     )
 
-    if not user or not valid:
+    if not user or not valid or not user.is_active:
         logger.warning(
             "Failed login attempt company=%s email_present=%s",
             body.company[:50], bool(body.email),

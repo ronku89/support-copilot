@@ -46,7 +46,7 @@ def list_my_orders(
     limit = max(1, min(limit, 50))
     with tenant_session(user.tenant_id) as session:
         return orders_service.list_orders_for_user(
-            session, user.tenant_id, user.id, limit=limit, offset=offset
+            session, user.tenant_id, user.customer_id, limit=limit, offset=offset
         )
 
 
@@ -55,7 +55,7 @@ def get_my_order(order_id: UUID, user: User = Depends(customer_only)):
     with tenant_session(user.tenant_id) as session:
         try:
             return orders_service.get_order_for_user(
-                session, user.tenant_id, user.id, order_id
+                session, user.tenant_id, user.customer_id, order_id
             )
         except orders_service.OrderNotFoundError:
             raise HTTPException(404, "Order not found")

@@ -2,14 +2,20 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - "**"
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  backend:
+    name: Backend - Lint, Migrations, Tests and Docker
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       postgres:
@@ -67,7 +73,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run Ruff
-        run: ruff check app tests
+        run: ruff check app tests migrations
 
       - name: Audit dependencies
         run: |
@@ -80,8 +86,8 @@ jobs:
       - name: Seed test data
         run: python -m app.db.seed
 
-      - name: Run tests
-        run: python -m pytest -q
+      - name: Run test suite
+        run: python -m pytest -q -ra
 
       - name: Build Docker image
-        run: docker build -t support-copilot:ci .
+        run: docker build -t asteron-support-copilot:ci .

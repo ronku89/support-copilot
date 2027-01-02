@@ -272,7 +272,7 @@ def seed_small(session, ref_date: datetime, rng: random.Random, password_hash: s
                     "Wrong item", orders[0][0].amount, "pending")
 
     cross_order = orders[1][0]
-    c.ensure_refund(session, tenant, cross_order, users["customer2"],
+    c.ensure_refund(session, tenant, cross_order, users["customer3"],
                     "Damaged", cross_order.amount, "pending")
 
     # --- cases (5) + messages
@@ -284,11 +284,30 @@ def seed_small(session, ref_date: datetime, rng: random.Random, password_hash: s
         ("Store pickup issue AST-1026", "Store could not find order", orders[25][0], "closed", "normal"),
     ]
     for subject, desc, order, status, priority in case_specs:
-        case = c.ensure_case(session, tenant, users["customer1"], order, subject, desc, status, priority)
-        c.ensure_case_message(session, tenant, case, users["customer1"], "Opened this case, please help.")
-        c.ensure_case_message(session, tenant, case, users["agent1"], "Thanks, reviewing now.")
-        c.ensure_case_message(session, tenant, case, users["agent1"], "Internal note: check warehouse footage.", is_internal=True)
-        c.ensure_case_message(session, tenant, case, users["customer1"], "Any update?")
+        case_customer = next(
+            user for key, user in users.items()
+            if key.startswith("customer") and user.customer_id == order.customer_id
+        )
+        case = c.ensure_case(
+            session, tenant, case_customer, order,
+            subject, desc, status, priority,
+        )
+        c.ensure_case_message(
+            session, tenant, case, case_customer,
+            "Opened this case, please help.",
+        )
+        c.ensure_case_message(
+            session, tenant, case, users["agent1"],
+            "Thanks, reviewing now.",
+        )
+        c.ensure_case_message(
+            session, tenant, case, users["agent1"],
+            "Internal note: check warehouse footage.",
+            is_internal=True,
+        )
+        c.ensure_case_message(
+            session, tenant, case, case_customer, "Any update?",
+        )
 
     for i in range(20):
         c.ensure_audit_log(session, tenant, users["admin"], f"seed.audit.{i+1}", {"index": i + 1})

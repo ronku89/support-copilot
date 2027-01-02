@@ -5,12 +5,16 @@ from uuid import UUID, uuid4
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AuditLog, Order, SupportCase, User
+from app.db.models import AuditLog, Customer, Order, SupportCase, User
 from app.core import clock
 
 
 class CaseNotFoundError(Exception):
     """Raised when a support case does not exist or is not accessible."""
+
+
+class CasePermissionError(Exception):
+    """Raised when an actor is not allowed to perform a case action."""
 
 
 class CaseValidationError(Exception):
@@ -38,19 +42,30 @@ def create_case(
     session: Session,
     tenant_id: UUID,
     customer_id: UUID,
+    actor_user_id: UUID,
     subject: str,
     description: str,
     order_id: UUID | None = None,
 ) -> dict:
     customer = session.scalars(
-        select(User).where(
-            User.tenant_id == tenant_id,
-            User.id == customer_id,
-            User.role == "customer",
+        select(Customer).where(
+            Customer.tenant_id == tenant_id,
+            Customer.id == customer_id,
         )
     ).first()
     if customer is None:
-        raise CaseValidationError("A valid customer account is required.")
+        raise CaseValidationError("A valid customer identity is required.")
+
+    actor = session.scalars(
+        select(User).where(
+            User.tenant_id == tenant_id,
+            User.id == actor_user_id,
+            User.role == "customer",
+            User.customer_id == customer_id,
+        )
+    ).first()
+    if actor is None:
+        raise CaseValidationError("A valid linked customer account is required.")
 
     if order_id is not None:
         order = session.scalars(
@@ -84,7 +99,7 @@ def create_case(
     session.add(
         AuditLog(
             tenant_id=tenant_id,
-            user_id=customer_id,
+            user_id=actor_user_id,
             action="case.created",
             details={
                 "case_id": str(case.id),
@@ -177,11 +192,16 @@ def update_case(
         select(User).where(
             User.tenant_id == tenant_id,
             User.id == actor_id,
-            User.role.in_(["support_agent", "admin"]),
+            User.role.in_(["support_agent", "support_lead", "admin"]),
         )
     ).first()
     if actor is None:
-        raise CaseValidationError("Only support agents and admins can update cases.")
+        raise CaseValidationError("Only support staff can update cases.")
+
+    if update_assignment and actor.role not in {"support_lead", "admin"}:
+        raise CasePermissionError(
+            "Only support leads or admins can assign or unassign cases."
+        )
 
     if status is not None and status not in {
         "open", "in_progress", "resolved", "closed"

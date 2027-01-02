@@ -36,11 +36,11 @@ def _order_summary(order: Order) -> dict:
 
 
 def list_orders_for_user(
-    session: Session, tenant_id: UUID, user_id: UUID, limit: int = 20, offset: int = 0
+    session: Session, tenant_id: UUID, customer_id: UUID, limit: int = 20, offset: int = 0
 ) -> list[dict]:
     rows = session.scalars(
         select(Order)
-        .where(Order.tenant_id == tenant_id, Order.customer_id == user_id)
+        .where(Order.tenant_id == tenant_id, Order.customer_id == customer_id)
         .order_by(Order.created_at.desc())
         .limit(limit)
         .offset(offset)
@@ -49,13 +49,13 @@ def list_orders_for_user(
 
 
 def get_order_for_user(
-    session: Session, tenant_id: UUID, user_id: UUID, order_id: UUID
+    session: Session, tenant_id: UUID, customer_id: UUID, order_id: UUID
 ) -> dict:
     order = session.scalars(
         select(Order).where(
             Order.tenant_id == tenant_id,
             Order.id == order_id,
-            Order.customer_id == user_id,
+            Order.customer_id == customer_id,
         )
     ).first()
     if order is None:
@@ -76,13 +76,13 @@ def find_order_by_number(
     session: Session,
     tenant_id: UUID,
     order_number: str,
-    user_id: UUID | None = None,
+    customer_id: UUID | None = None,
 ) -> Order | None:
-    """Find an order by number. If user_id is given, enforce ownership."""
+    """Find an order by number. If customer_id is given, enforce ownership."""
     query = select(Order).where(
         Order.tenant_id == tenant_id,
         Order.order_number == order_number,
     )
-    if user_id is not None:
-        query = query.where(Order.customer_id == user_id)
+    if customer_id is not None:
+        query = query.where(Order.customer_id == customer_id)
     return session.scalars(query).first()

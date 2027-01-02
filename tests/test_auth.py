@@ -3,6 +3,9 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.config import settings
+from sqlalchemy import select
+from app.db.models import User
+from app.db.session import tenant_session
 
 client = TestClient(app)
 
@@ -121,3 +124,41 @@ def test_token_missing_issuer_or_audience_rejected():
     )
     with pytest.raises(jwt.InvalidTokenError):
         read_token(token)
+
+def test_inactive_user_cannot_login(api_data):
+    with tenant_session(api_data.tenant_id) as session:
+        user = session.scalar(
+            select(User).where(User.email == api_data.customer_email)
+        )
+        user.is_active = False
+
+    response = login(
+        api_data.tenant_slug,
+        api_data.customer_email,
+        api_data.password,
+    )
+
+    assert response.status_code == 401
+
+
+def test_existing_token_rejected_after_account_disabled(api_data):
+    token_response = login(
+        api_data.tenant_slug,
+        api_data.customer_email,
+        api_data.password,
+    )
+    assert token_response.status_code == 200
+    token = token_response.json()["access_token"]
+
+    with tenant_session(api_data.tenant_id) as session:
+        user = session.scalar(
+            select(User).where(User.email == api_data.customer_email)
+        )
+        user.is_active = False
+
+    response = client.get(
+        "/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
