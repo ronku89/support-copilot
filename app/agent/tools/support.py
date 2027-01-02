@@ -17,6 +17,7 @@ from app.core import clock
 def build_support_tools(user):
     tenant_id = user.tenant_id
     user_id = user.id
+    customer_id = user.customer_id
     role = user.role
 
     if role not in {"customer", "support_agent", "admin"}:
@@ -26,9 +27,9 @@ def build_support_tools(user):
     def lookup_order(order_number: str) -> str:
         """Look up an order's status, amount, items, and shipments."""
         with tenant_session(tenant_id) as session:
-            ownership_user_id = user_id if role == "customer" else None
+            ownership_user_id = customer_id if role == "customer" else None
             order = orders_service.find_order_by_number(
-                session, tenant_id, order_number, user_id=ownership_user_id
+                session, tenant_id, order_number, customer_id=ownership_user_id
             )
 
             if not order:
@@ -85,7 +86,7 @@ def build_support_tools(user):
             try:
                 if role == "customer":
                     result = shipments_service.find_shipment_by_tracking(
-                        session, tenant_id, user_id, tracking_number
+                        session, tenant_id, customer_id, tracking_number
                     )
                 else:
                     result = shipments_service.find_shipment_by_tracking_any(
@@ -125,9 +126,9 @@ def build_support_tools(user):
             })
 
         with tenant_session(tenant_id) as session:
-            ownership_user_id = user_id if role == "customer" else None
+            ownership_user_id = customer_id if role == "customer" else None
             order = orders_service.find_order_by_number(
-                session, tenant_id, order_number, user_id=ownership_user_id
+                session, tenant_id, order_number, customer_id=ownership_user_id
             )
 
             if not order:
@@ -260,7 +261,7 @@ def build_support_tools(user):
             order_number = order_number.strip()
             if order_number:
                 order = orders_service.find_order_by_number(
-                    session, tenant_id, order_number, user_id=user_id
+                    session, tenant_id, order_number, customer_id=customer_id
                 )
                 if not order:
                     return json.dumps({
@@ -272,7 +273,7 @@ def build_support_tools(user):
             existing = session.scalars(
                 select(SupportCase).where(
                     SupportCase.tenant_id == tenant_id,
-                    SupportCase.customer_id == user_id,
+                    SupportCase.customer_id == customer_id,
                     SupportCase.subject == subject,
                     SupportCase.order_id == order_id,
                     SupportCase.status != "closed",
@@ -290,7 +291,8 @@ def build_support_tools(user):
 
             try:
                 case = cases_service.create_case(
-                    session, tenant_id, user_id, subject, description, order_id
+                    session, tenant_id, customer_id, user_id,
+                    subject, description, order_id
                 )
             except cases_service.CaseValidationError as e:
                 return json.dumps({"created": False, "message": str(e)})

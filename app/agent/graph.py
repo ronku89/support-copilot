@@ -22,6 +22,7 @@ class State(TypedDict, total=False):
     question: str
     history: list[dict]
     user_id: str
+    customer_id: str | None
     tenant_id: str
     role: str
     intent: str
@@ -119,8 +120,13 @@ def _pending(intent: str, **fields) -> dict:
 
 
 def call_tool(state: State, name: str, args: dict) -> dict:
-    user = SimpleNamespace(id=UUID(state["user_id"]),
-                           tenant_id=UUID(state["tenant_id"]), role=state["role"])
+    customer_id = state.get("customer_id")
+    user = SimpleNamespace(
+        id=UUID(state["user_id"]),
+        customer_id=UUID(customer_id) if customer_id else None,
+        tenant_id=UUID(state["tenant_id"]),
+        role=state["role"],
+    )
     tools = {t.name: t for t in build_support_tools(user)}
     return json.loads(tools[name].invoke(args))
 

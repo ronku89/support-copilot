@@ -13,7 +13,7 @@ def _session(tenant_id):
 def test_list_orders_for_user(support_data):
     with _session(support_data.tenant_id) as s:
         result = orders_service.list_orders_for_user(
-            s, support_data.tenant_id, support_data.id
+            s, support_data.tenant_id, support_data.customer_id
         )
     numbers = {o["order_number"] for o in result}
     assert "TEST-1001" in numbers
@@ -26,7 +26,7 @@ def test_list_orders_for_user(support_data):
 def test_list_orders_excludes_other_tenant(support_data):
     with _session(support_data.tenant_id) as s:
         result = orders_service.list_orders_for_user(
-            s, support_data.tenant_id, support_data.id
+            s, support_data.tenant_id, support_data.customer_id
         )
     numbers = {o["order_number"] for o in result}
     assert "FOREIGN-1001" not in numbers
@@ -35,7 +35,7 @@ def test_list_orders_excludes_other_tenant(support_data):
 def test_get_own_order(support_data):
     with _session(support_data.tenant_id) as s:
         result = orders_service.get_order_for_user(
-            s, support_data.tenant_id, support_data.id, support_data.order_id
+            s, support_data.tenant_id, support_data.customer_id, support_data.order_id
         )
     assert result["order_number"] == "TEST-1001"
     assert result["status"] == "shipped"
@@ -48,7 +48,7 @@ def test_get_order_wrong_customer(support_data):
     with _session(support_data.tenant_id) as s:
         with pytest.raises(orders_service.OrderNotFoundError):
             orders_service.get_order_for_user(
-                s, support_data.tenant_id, support_data.id, support_data.other_order_id
+                s, support_data.tenant_id, support_data.customer_id, support_data.other_order_id
             )
 
 
@@ -56,7 +56,7 @@ def test_get_order_other_tenant(support_data):
     with _session(support_data.tenant_id) as s:
         with pytest.raises(orders_service.OrderNotFoundError):
             orders_service.get_order_for_user(
-                s, support_data.tenant_id, support_data.id, support_data.foreign_order_id
+                s, support_data.tenant_id, support_data.customer_id, support_data.foreign_order_id
             )
 
 
@@ -64,17 +64,17 @@ def test_get_missing_order(support_data):
     with _session(support_data.tenant_id) as s:
         with pytest.raises(orders_service.OrderNotFoundError):
             orders_service.get_order_for_user(
-                s, support_data.tenant_id, support_data.id, uuid4()
+                s, support_data.tenant_id, support_data.customer_id, uuid4()
             )
 
 
 def test_list_limit_offset(support_data):
     with _session(support_data.tenant_id) as s:
         all_orders = orders_service.list_orders_for_user(
-            s, support_data.tenant_id, support_data.id
+            s, support_data.tenant_id, support_data.customer_id
         )
         limited = orders_service.list_orders_for_user(
-            s, support_data.tenant_id, support_data.id, limit=2
+            s, support_data.tenant_id, support_data.customer_id, limit=2
         )
     assert len(limited) == 2
     assert len(all_orders) >= 2

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app.observability import observe
 from app.agent.checkpoint import checkpointer, register_checkpoint_thread
 from app.agent.graph import build_graph, classify
-from app.api.limits import chat_limit
+from app.api.limits import chat_limit, customer_chat_limit
 from app.db.models import Conversation, Message, User
 from app.db.session import tenant_session
 from app.rag.cache import cached_answer
@@ -83,24 +83,33 @@ class ChatIn(BaseModel):
     conversation_id: UUID | None = None
 
 
+def _visibility_scope(user: User) -> str:
+    return "public" if user.role == "customer" else "public+internal"
+
+
 @router.post("/ask")
 def ask(body: AskIn, user: User = Depends(chat_limit)):
     try:
-        return cached_answer(user.tenant_id, body.question)
+        return cached_answer(user.tenant_id, body.question, _visibility_scope(user))
     except errors.APIError as e:
         raise HTTPException(502, f"AI service error ({e.code})")
 
 
 @router.post("/chat")
 @observe(name="chat", capture_input=False, capture_output=False)
-def chat(body: ChatIn, user: User = Depends(chat_limit)):
+def chat(body: ChatIn, user: User = Depends(customer_chat_limit)):
     with tenant_session(user.tenant_id) as s:
         if body.conversation_id:
             conversation = s.get(Conversation, body.conversation_id)
-            if conversation is None or conversation.user_id != user.id:
+            if (conversation is None or conversation.tenant_id != user.tenant_id
+                    or conversation.customer_id != user.customer_id):
                 raise HTTPException(404, "Conversation not found")
         else:
-            conversation = Conversation(tenant_id=user.tenant_id, user_id=user.id)
+            conversation = Conversation(
+                tenant_id=user.tenant_id,
+                customer_id=user.customer_id,
+                created_by_user_id=user.id,
+            )
             s.add(conversation)
             s.flush()
         conversation_id = conversation.id
@@ -164,6 +173,7 @@ def chat(body: ChatIn, user: User = Depends(chat_limit)):
         "question": body.message,
         "history": history,
         "user_id": str(user.id),
+        "customer_id": str(user.customer_id) if user.customer_id else None,
         "tenant_id": str(user.tenant_id),
         "role": user.role,
         "prior": prior_state,

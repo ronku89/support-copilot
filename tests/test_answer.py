@@ -32,7 +32,7 @@ class FakeClient:
 
 
 def test_valid_answer_returns_citation(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: SOURCES)
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: SOURCES)
     monkeypatch.setattr(
         answer.genai,
         "Client",
@@ -53,7 +53,7 @@ def test_valid_answer_returns_citation(monkeypatch):
 
 
 def test_invalid_citation_returns_unknown(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: SOURCES)
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: SOURCES)
     monkeypatch.setattr(
         answer.genai,
         "Client",
@@ -72,7 +72,7 @@ def test_invalid_citation_returns_unknown(monkeypatch):
 
 
 def test_no_sources_returns_unknown(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: [])
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: [])
 
     result = answer.answer_question(uuid4(), "What is the refund policy?")
 
@@ -80,7 +80,7 @@ def test_no_sources_returns_unknown(monkeypatch):
 
 
 def test_not_found_returns_unknown(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: SOURCES)
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: SOURCES)
     monkeypatch.setattr(
         answer.genai,
         "Client",
@@ -104,7 +104,7 @@ def test_answer_and_citation_redact_pii(monkeypatch):
         "page": 1,
         "content": "Contact support at person@example.com or 9876543210."
     }]
-    monkeypatch.setattr(answer, "search", lambda *args: sources)
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: sources)
     monkeypatch.setattr(
         answer.genai,
         "Client",
@@ -152,7 +152,7 @@ def _capture_llm(monkeypatch, *, found, answer_text, source_numbers):
 
 
 def test_refund_question_adds_tenant_policy_source(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: list(SOURCES))
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: list(SOURCES))
     monkeypatch.setattr(answer, "_tenant_policy_source", lambda tid: dict(POLICY_SOURCE))
     captured = _capture_llm(monkeypatch, found=True,
                             answer_text="Refunds are allowed within 7 days.",
@@ -166,7 +166,7 @@ def test_refund_question_adds_tenant_policy_source(monkeypatch):
 
 
 def test_unrelated_question_does_not_add_tenant_policy_source(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: list(SOURCES))
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: list(SOURCES))
     calls = []
     monkeypatch.setattr(answer, "_tenant_policy_source",
                         lambda tid: calls.append(tid) or dict(POLICY_SOURCE))
@@ -182,7 +182,7 @@ def test_unrelated_question_does_not_add_tenant_policy_source(monkeypatch):
 
 
 def test_system_prompt_states_policy_configuration_precedence(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: list(SOURCES))
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: list(SOURCES))
     monkeypatch.setattr(answer, "_tenant_policy_source", lambda tid: dict(POLICY_SOURCE))
     captured = _capture_llm(monkeypatch, found=True,
                             answer_text="Refunds are allowed within 7 days.",
@@ -201,7 +201,7 @@ def test_conflicting_document_and_config_both_present_with_config_authoritative(
         "page": 1,
         "content": "Refunds are allowed within 30 days of delivery.",
     }
-    monkeypatch.setattr(answer, "search", lambda *args: [conflicting_doc])
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: [conflicting_doc])
     monkeypatch.setattr(answer, "_tenant_policy_source", lambda tid: dict(POLICY_SOURCE))
     captured = _capture_llm(monkeypatch, found=True,
                             answer_text="Refunds are allowed within 7 days.",
@@ -217,7 +217,7 @@ def test_conflicting_document_and_config_both_present_with_config_authoritative(
 
 
 def test_missing_policy_configuration_does_not_invent_refund_window(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: [])
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: [])
     monkeypatch.setattr(answer, "_tenant_policy_source", lambda tid: None)
 
     result = answer.answer_question(uuid4(), "What is the refund window?")
@@ -268,7 +268,7 @@ def test_enforce_refund_window_none_expected():
 
 
 def test_answer_question_rejects_wrong_refund_window(monkeypatch):
-    monkeypatch.setattr(answer, "search", lambda *args: list(SOURCES))
+    monkeypatch.setattr(answer, "search", lambda *args, **kwargs: list(SOURCES))
     monkeypatch.setattr(answer, "_tenant_policy_source", lambda tid: dict(POLICY_SOURCE))
     _capture_llm(monkeypatch, found=True,
                  answer_text="Refunds are allowed within 30 days.",

@@ -121,3 +121,4 @@ instructor[google-genai]==1.18.0
 jsonref==1.1.0
 
 ruff==0.17.8
+Faker==33.1.0

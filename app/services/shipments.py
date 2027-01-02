@@ -49,7 +49,7 @@ def _shipment_out(shipment: Shipment) -> dict:
 
 
 def _owned_shipment(
-    session: Session, tenant_id: UUID, user_id: UUID, shipment_id: UUID
+    session: Session, tenant_id: UUID, customer_id: UUID, shipment_id: UUID
 ) -> Shipment:
     """Fetch a shipment only if the caller owns the parent order."""
     shipment = session.scalars(
@@ -58,7 +58,7 @@ def _owned_shipment(
         .where(
             Shipment.tenant_id == tenant_id,
             Shipment.id == shipment_id,
-            Order.customer_id == user_id,
+            Order.customer_id == customer_id,
         )
     ).first()
     if shipment is None:
@@ -67,13 +67,13 @@ def _owned_shipment(
 
 
 def list_shipments_for_order(
-    session: Session, tenant_id: UUID, user_id: UUID, order_id: UUID
+    session: Session, tenant_id: UUID, customer_id: UUID, order_id: UUID
 ) -> list[dict]:
     order = session.scalars(
         select(Order).where(
             Order.tenant_id == tenant_id,
             Order.id == order_id,
-            Order.customer_id == user_id,
+            Order.customer_id == customer_id,
         )
     ).first()
     if order is None:
@@ -88,9 +88,9 @@ def list_shipments_for_order(
 
 
 def get_shipment_for_user(
-    session: Session, tenant_id: UUID, user_id: UUID, shipment_id: UUID
+    session: Session, tenant_id: UUID, customer_id: UUID, shipment_id: UUID
 ) -> dict:
-    shipment = _owned_shipment(session, tenant_id, user_id, shipment_id)
+    shipment = _owned_shipment(session, tenant_id, customer_id, shipment_id)
 
     items = session.scalars(
         select(ShipmentItem)
@@ -107,9 +107,9 @@ def get_shipment_for_user(
 
 
 def get_shipment_events_for_user(
-    session: Session, tenant_id: UUID, user_id: UUID, shipment_id: UUID
+    session: Session, tenant_id: UUID, customer_id: UUID, shipment_id: UUID
 ) -> list[dict]:
-    shipment = _owned_shipment(session, tenant_id, user_id, shipment_id)
+    shipment = _owned_shipment(session, tenant_id, customer_id, shipment_id)
     rows = session.scalars(
         select(ShipmentEvent)
         .where(
@@ -122,7 +122,7 @@ def get_shipment_events_for_user(
 
 
 def find_shipment_by_tracking(
-    session: Session, tenant_id: UUID, user_id: UUID, tracking_number: str
+    session: Session, tenant_id: UUID, customer_id: UUID, tracking_number: str
 ) -> dict:
     shipment = session.scalars(
         select(Shipment)
@@ -130,7 +130,7 @@ def find_shipment_by_tracking(
         .where(
             Shipment.tenant_id == tenant_id,
             Shipment.tracking_number == tracking_number,
-            Order.customer_id == user_id,
+            Order.customer_id == customer_id,
         )
     ).first()
     if shipment is None:

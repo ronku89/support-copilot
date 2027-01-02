@@ -24,10 +24,18 @@ if login.status_code != 200:
 
 token = login.json()["access_token"]
 
-path = Path("data/asteron_refund_policy.md")
-response = client.post(
-    "/documents",
-    headers={"Authorization": f"Bearer {token}"},
-    files={"file": (path.name, path.read_bytes(), "text/markdown")},
-)
-print("asteron", response.status_code, response.json())
+policies_dir = Path("data/policies")
+files = sorted(policies_dir.glob("*.md"))
+
+if not files:
+    raise SystemExit(f"No policy files found in {policies_dir}")
+
+for path in files:
+    response = client.post(
+        "/documents",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"file": (path.name, path.read_bytes(), "text/markdown")},
+    )
+    status = response.status_code
+    body = response.json() if status < 500 else response.text
+    print(f"{path.name}: {status} {body}")

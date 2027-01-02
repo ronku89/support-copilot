@@ -20,6 +20,7 @@ def start_refund(user):
     graph = build_graph(InMemorySaver(), router=fake_router)
     config = {"configurable": {"thread_id": str(uuid4())}}
     result = graph.invoke({"question": "refund", "user_id": str(user.id),
+                           "customer_id": str(user.customer_id) if user.customer_id else None,
                            "tenant_id": str(user.tenant_id), "role": user.role}, config)
     assert "__interrupt__" in result
     return graph, config, result["refund_id"]

@@ -61,17 +61,51 @@ class Tenant(Row, Base):
     )
 
 
+class Customer(TenantRow, Base):
+    """Business-level customer identity shared by linked login accounts."""
+    __tablename__ = "customers"
+
+    customer_number: Mapped[str]
+    display_name: Mapped[str | None]
+    customer_type: Mapped[str]
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "customer_number"),
+        CheckConstraint(
+            "customer_type IN ('retail', 'wholesale')",
+            name="customer_type",
+        ),
+    )
+
+
 class User(TenantRow, Base):
     __tablename__ = "users"
     email: Mapped[str]
     password_hash: Mapped[str]
     role: Mapped[str]
+    customer_type: Mapped[str | None]
+    customer_id: Mapped[uuid.UUID | None]
+    is_active: Mapped[bool] = mapped_column(
+        server_default=text("true"),
+    )
+
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         UniqueConstraint("tenant_id", "email"),
+        same_tenant_fk("customer_id", "customers"),
         CheckConstraint(
             "role in ('customer','support_agent','support_lead','admin')",
             name="role",
+        ),
+        CheckConstraint(
+            "customer_type IS NULL OR customer_type IN ('retail','wholesale')",
+            name="customer_type",
+        ),
+        CheckConstraint(
+            "(role = 'customer' AND customer_type IS NOT NULL) "
+            "OR (role != 'customer' AND customer_type IS NULL)",
+            name="customer_type_role",
         ),
     )
 
@@ -89,8 +123,13 @@ class Order(TenantRow, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint(
+            "tenant_id", "id", "customer_id",
+            name="uq_orders_tenant_id_id_customer_id",
+        ),
         UniqueConstraint("tenant_id", "order_number"),
-        same_tenant_fk("customer_id", "users"),
+        same_tenant_fk("customer_id", "customers"),
+        Index("ix_orders_tenant_customer", "tenant_id", "customer_id"),
     )
 
 
@@ -197,9 +236,11 @@ class Document(TenantRow, Base):
     title: Mapped[str]
     content_hash: Mapped[str]
     status: Mapped[str] = mapped_column(server_default="pending")
+    visibility: Mapped[str] = mapped_column(server_default="internal")
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
         UniqueConstraint("tenant_id", "content_hash"),
+        CheckConstraint("visibility in ('public','internal')", name="visibility"),
     )
 
 
@@ -223,10 +264,18 @@ class Chunk(TenantRow, Base):
 
 class Conversation(TenantRow, Base):
     __tablename__ = "conversations"
-    user_id: Mapped[uuid.UUID]
+    customer_id: Mapped[uuid.UUID]
+    created_by_user_id: Mapped[uuid.UUID]
     __table_args__ = (
         UniqueConstraint("tenant_id", "id"),
-        same_tenant_fk("user_id", "users"),
+        same_tenant_fk("customer_id", "customers"),
+        same_tenant_fk("created_by_user_id", "users"),
+        Index("ix_conversations_tenant_customer", "tenant_id", "customer_id"),
+        Index(
+            "ix_conversations_tenant_creator",
+            "tenant_id",
+            "created_by_user_id",
+        ),
     )
 
 
@@ -276,9 +325,14 @@ class SupportCase(TenantRow, Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        same_tenant_fk("customer_id", "users"),
-        same_tenant_fk("order_id", "orders"),
+        same_tenant_fk("customer_id", "customers"),
+        ForeignKeyConstraint(
+            ["tenant_id", "order_id", "customer_id"],
+            ["orders.tenant_id", "orders.id", "orders.customer_id"],
+            name="fk_support_cases_tenant_order_customer_orders",
+        ),
         same_tenant_fk("assigned_to", "users"),
+        Index("ix_support_cases_tenant_customer", "tenant_id", "customer_id"),
         UniqueConstraint("tenant_id", "case_number"),
         UniqueConstraint("tenant_id", "id"),
         CheckConstraint(

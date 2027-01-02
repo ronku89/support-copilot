@@ -20,7 +20,7 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> User:
         raise error
     with tenant_session(tenant_id) as session:
         user = session.get(User, user_id)
-    if user is None:
+    if user is None or not user.is_active:
         raise error
     return user
 

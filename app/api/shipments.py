@@ -53,7 +53,7 @@ def list_order_shipments(order_id: UUID, user: User = Depends(customer_only)):
     with tenant_session(user.tenant_id) as session:
         try:
             return shipments_service.list_shipments_for_order(
-                session, user.tenant_id, user.id, order_id
+                session, user.tenant_id, user.customer_id, order_id
             )
         except shipments_service.ShipmentNotFoundError:
             raise HTTPException(404, "Order not found")
@@ -64,7 +64,7 @@ def track_shipment(tracking_number: str, user: User = Depends(customer_only)):
     with tenant_session(user.tenant_id) as session:
         try:
             return shipments_service.find_shipment_by_tracking(
-                session, user.tenant_id, user.id, tracking_number
+                session, user.tenant_id, user.customer_id, tracking_number
             )
         except shipments_service.ShipmentNotFoundError:
             raise HTTPException(404, "Shipment not found")
@@ -75,7 +75,7 @@ def get_shipment(shipment_id: UUID, user: User = Depends(customer_only)):
     with tenant_session(user.tenant_id) as session:
         try:
             return shipments_service.get_shipment_for_user(
-                session, user.tenant_id, user.id, shipment_id
+                session, user.tenant_id, user.customer_id, shipment_id
             )
         except shipments_service.ShipmentNotFoundError:
             raise HTTPException(404, "Shipment not found")
@@ -86,7 +86,7 @@ def get_shipment_events(shipment_id: UUID, user: User = Depends(customer_only)):
     with tenant_session(user.tenant_id) as session:
         try:
             return shipments_service.get_shipment_events_for_user(
-                session, user.tenant_id, user.id, shipment_id
+                session, user.tenant_id, user.customer_id, shipment_id
             )
         except shipments_service.ShipmentNotFoundError:
             raise HTTPException(404, "Shipment not found")

@@ -244,7 +244,7 @@ def test_document_upload_redacts_pii_before_embedding_and_storage(
         files={
             "file": (
                 "privacy-test.txt",
-                b"Contact person@example.com or call 9876543210 for help.",
+                b"---\nvisibility: public\n---\nContact person@example.com or call 9876543210 for help.",
                 "text/plain",
             )
         },
@@ -329,7 +329,8 @@ def test_search_returns_only_own_tenant_chunks(monkeypatch, test_tenants):
     def seed(tenant_id, title, content):
         with tenant_session(tenant_id) as session:
             doc = Document(tenant_id=tenant_id, title=title,
-                           content_hash=f"test-{uuid4().hex}", status="ready")
+                           content_hash=f"test-{uuid4().hex}", status="ready",
+                           visibility="public")
             session.add(doc)
             session.flush()
             session.add(Chunk(tenant_id=tenant_id, document_id=doc.id,
@@ -365,7 +366,7 @@ def test_real_tenant_enforces_correct_refund_window(monkeypatch, test_tenants):
     """Wrong refund window in LLM answer must be rejected deterministically."""
     monkeypatch.setattr(
         "app.rag.answer.search",
-        lambda *args: [{
+        lambda *args, **kwargs: [{
             "title": "Refund Policy",
             "page": 1,
             "content": "Refunds are allowed within 30 days of delivery.",
@@ -386,7 +387,7 @@ def test_real_tenant_enforces_correct_refund_window(monkeypatch, test_tenants):
 def test_real_tenant_accepts_correct_refund_window(monkeypatch, test_tenants):
     monkeypatch.setattr(
         "app.rag.answer.search",
-        lambda *args: [{
+        lambda *args, **kwargs: [{
             "title": "Refund Policy",
             "page": 1,
             "content": "Refunds are allowed within 7 days of delivery.",
@@ -469,3 +470,46 @@ def test_document_upload_rate_limited():
     from app.api import documents
     src = inspect.getsource(documents.upload)
     assert "check_limit" in src
+
+
+def test_customer_cannot_retrieve_internal_document(monkeypatch, test_tenants):
+    from app.rag import retrieval
+
+    primary = test_tenants["primary_id"]
+
+    with tenant_session(primary) as session:
+        doc = Document(tenant_id=primary, title="internal_sop.md",
+                       content_hash=f"test-{uuid4().hex}", status="ready",
+                       visibility="internal")
+        session.add(doc)
+        session.flush()
+        session.add(Chunk(tenant_id=primary, document_id=doc.id,
+                          chunk_index=0, page=1,
+                          content="INTERNAL ONLY: refund override for VIP customers.",
+                          embedding=[0.01] * 768))
+        doc_id = doc.id
+
+    monkeypatch.setattr(
+        "app.rag.retrieval.embed",
+        lambda texts, task_type="RETRIEVAL_QUERY": [[0.01] * 768 for _ in texts],
+    )
+    monkeypatch.setattr(
+        "app.rag.retrieval.rerank",
+        lambda question, documents, limit=5: documents[:limit],
+    )
+
+    try:
+        customer_results = retrieval.search(
+            primary, "refund override for VIP", allowed_visibilities=["public"]
+        )
+        assert "internal_sop.md" not in [r["title"] for r in customer_results]
+
+        staff_results = retrieval.search(
+            primary, "refund override for VIP",
+            allowed_visibilities=["public", "internal"]
+        )
+        assert "internal_sop.md" in [r["title"] for r in staff_results]
+    finally:
+        with owner.begin() as conn:
+            conn.execute(delete(Chunk).where(Chunk.document_id == doc_id))
+            conn.execute(delete(Document).where(Document.id == doc_id))

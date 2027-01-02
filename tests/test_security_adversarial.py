@@ -60,13 +60,13 @@ def test_tool_identity_not_from_llm():
     from types import SimpleNamespace
 
     # A customer-role user's tools must never expose staff-only actions.
-    user = SimpleNamespace(id=uuid4(), tenant_id=uuid4(), role="customer")
+    user = SimpleNamespace(id=uuid4(), customer_id=uuid4(), tenant_id=uuid4(), role="customer")
     names = {t.name for t in build_support_tools(user)}
     assert "create_refund_request" in names
     assert "create_support_case" in names
 
     # Admin role cannot create refund requests (business rule).
-    admin = SimpleNamespace(id=uuid4(), tenant_id=uuid4(), role="admin")
+    admin = SimpleNamespace(id=uuid4(), customer_id=None, tenant_id=uuid4(), role="admin")
     tools = {t.name: t for t in build_support_tools(admin)}
     result = tools["create_refund_request"].invoke(
         {"order_number": "X", "reason": "Y"}
@@ -78,6 +78,6 @@ def test_unknown_role_rejected():
     from app.agent.tools.support import build_support_tools
     from types import SimpleNamespace
 
-    user = SimpleNamespace(id=uuid4(), tenant_id=uuid4(), role="superuser")
+    user = SimpleNamespace(id=uuid4(), customer_id=None, tenant_id=uuid4(), role="superuser")
     with pytest.raises(PermissionError):
         build_support_tools(user)

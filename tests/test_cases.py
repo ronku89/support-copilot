@@ -20,15 +20,17 @@ def case_data(support_data):
         foreign = s.get(Order, support_data.foreign_order_id)
         ids = (other.customer_id, foreign.tenant_id)
     with tenant_session(support_data.tenant_id) as s:
-        case = cases.create_case(s, support_data.tenant_id, support_data.id,
-                                 "Damaged item", "Box was broken", support_data.order_id)
+        case = cases.create_case(
+            s, support_data.tenant_id, support_data.customer_id, support_data.id,
+            "Damaged item", "Box was broken", support_data.order_id,
+        )
     return support_data, agent_id, ids[0], ids[1], case["id"]
 
 
 def test_customer_sees_only_own_case(case_data):
     user, _, other_customer, _, case_id = case_data
     with tenant_session(user.tenant_id) as s:
-        assert cases.get_case(s, user.tenant_id, case_id, user.id)["status"] == "open"
+        assert cases.get_case(s, user.tenant_id, case_id, user.customer_id)["status"] == "open"
         with pytest.raises(cases.CaseNotFoundError):
             cases.get_case(s, user.tenant_id, case_id, other_customer)
         assert cases.list_cases_for_user(s, user.tenant_id, other_customer) == []
@@ -45,7 +47,10 @@ def test_case_cannot_use_another_customers_order(case_data):
     user, *_ = case_data
     with tenant_session(user.tenant_id) as s:
         with pytest.raises(cases.CaseValidationError):
-            cases.create_case(s, user.tenant_id, user.id, "x", "y", user.other_order_id)
+            cases.create_case(
+                s, user.tenant_id, user.customer_id, user.id,
+                "x", "y", user.other_order_id,
+            )
 
 
 def test_customer_cannot_update_case(case_data):

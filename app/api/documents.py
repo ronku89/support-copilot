@@ -43,6 +43,35 @@ def _read_pdf(data: bytes) -> list[tuple[int | None, str]]:
     return pages
 
 
+def parse_frontmatter(text: str) -> tuple[str, str]:
+    """Return (visibility, body). Visibility must be public or internal."""
+    if not text.startswith("---"):
+        raise HTTPException(400, "Document must start with frontmatter (visibility)")
+    lines = text.splitlines()
+    if len(lines) < 3 or lines[0].strip() != "---":
+        raise HTTPException(400, "Invalid frontmatter")
+    end = None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            end = i
+            break
+    if end is None:
+        raise HTTPException(400, "Invalid frontmatter: missing closing ---")
+    meta = {}
+    for line in lines[1:end]:
+        if not line.strip():
+            continue
+        if ":" not in line:
+            raise HTTPException(400, "Invalid frontmatter line")
+        k, v = line.split(":", 1)
+        meta[k.strip().lower()] = v.strip().strip('"').strip("'").lower()
+    visibility = meta.get("visibility")
+    if visibility not in ("public", "internal"):
+        raise HTTPException(400, "Frontmatter visibility must be public or internal")
+    body = "\n".join(lines[end + 1:]).lstrip("\n")
+    return visibility, body
+
+
 ALLOWED_MIME = {
     ".pdf": {"application/pdf"},
     ".txt": {"text/plain", "application/octet-stream"},
@@ -80,7 +109,8 @@ def read_pages(filename: str, data: bytes) -> list[tuple[int | None, str]]:
                 raise HTTPException(
                     413, f"Text too large (max {MAX_EXTRACTED_CHARS} characters)"
                 )
-            return [(None, text)]
+            _, body = parse_frontmatter(text)
+            return [(None, body)]
     except HTTPException:
         raise
     except Exception:
@@ -90,12 +120,17 @@ def read_pages(filename: str, data: bytes) -> list[tuple[int | None, str]]:
 
 @router.post("", status_code=201)
 def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
-    check_limit(f"upload:{user.id}", 10)
+    limit = 60 if user.role == "admin" else 10
+    check_limit(f"upload:{user.id}", limit)
     filename = sanitize_filename(file.filename or "")
     validate_mime(filename, file.content_type)
     data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "File is larger than 2 MB")
+    raw_text = data.decode("utf-8-sig") if filename.lower().endswith((".txt", ".md")) else None
+    visibility = "internal"
+    if raw_text is not None:
+        visibility, _ = parse_frontmatter(raw_text)
     pages = [
         (page, redact(text))
         for page, text in read_pages(filename, data)
@@ -125,7 +160,8 @@ def upload(file: UploadFile, user: User = Depends(require_role("admin"))):
     try:
         with tenant_session(user.tenant_id) as s:
             doc = Document(tenant_id=user.tenant_id, title=filename,
-                           content_hash=digest, status="ready")
+                           content_hash=digest, status="ready",
+                           visibility=visibility)
             s.add(doc)
             s.flush()
             s.add_all([

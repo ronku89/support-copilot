@@ -11,17 +11,17 @@ from app.rag.answer import answer_question
 logger = logging.getLogger(__name__)
 
 
-def cached_answer(tenant_id: UUID, question: str) -> dict:
+def cached_answer(tenant_id: UUID, question: str, visibility_scope: str = "public") -> dict:
     digest = hashlib.sha256(" ".join(question.lower().split()).encode()).hexdigest()
     try:
         version = client.get(f"docs_version:{tenant_id}") or "0"
-        key = f"answer:{tenant_id}:{version}:{digest}"
+        key = f"answer:{tenant_id}:{visibility_scope}:{version}:{digest}"
         hit = client.get(key)
         if hit:
             return json.loads(hit)
     except RedisError:
-        return answer_question(tenant_id, question)
-    result = answer_question(tenant_id, question)
+        return answer_question(tenant_id, question, visibility_scope)
+    result = answer_question(tenant_id, question, visibility_scope)
     if result["citations"]:
         try:
             client.set(key, json.dumps(result), ex=3600)

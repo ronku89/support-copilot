@@ -16,7 +16,7 @@ owner = create_engine(settings.database_url)
 
 
 def make_user(tenant_id):
-    return User(tenant_id=tenant_id, email="x@test.com", password_hash="x", role="customer")
+    return User(tenant_id=tenant_id, email="x@test.com", password_hash="x", role="customer", customer_type="retail")
 
 
 @pytest.fixture

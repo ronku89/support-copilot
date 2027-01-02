@@ -14,6 +14,7 @@ from app.db.models import (
     AuditLog,
     Brand,
     CaseMessage,
+    Customer,
     Category,
     Inventory,
     Location,
@@ -56,6 +57,7 @@ def _cleanup_tenant_rows(conn, tenant_ids):
     conn.execute(delete(RefundRequest).where(RefundRequest.tenant_id.in_(tenant_ids)))
     conn.execute(delete(Order).where(Order.tenant_id.in_(tenant_ids)))
     conn.execute(delete(User).where(User.tenant_id.in_(tenant_ids)))
+    conn.execute(delete(Customer).where(Customer.tenant_id.in_(tenant_ids)))
 
     thread_ids = conn.execute(
         text("SELECT thread_id FROM checkpoint_thread_owners WHERE tenant_id IN (:t1, :t2)"),
@@ -76,7 +78,9 @@ def support_data():
     owner = create_engine(settings.database_url)
     tenant_id, other_tenant_id = uuid4(), uuid4()
     customer_id, other_customer_id = uuid4(), uuid4()
+    customer_identity_id, other_customer_identity_id = uuid4(), uuid4()
     other_tenant_customer_id = uuid4()
+    other_tenant_customer_identity_id = uuid4()
     order_ids = [uuid4() for _ in range(8)]
     (order_id, other_order_id, foreign_order_id, eligible_id,
      expired_id, missing_date_id, partial_ship_id, partial_delivery_id) = order_ids
@@ -90,20 +94,26 @@ def support_data():
         ])
         s.flush()
         s.add_all([
-            User(id=customer_id, tenant_id=tenant_id, email=f"{customer_id}@test.com", password_hash="x", role="customer"),
-            User(id=other_customer_id, tenant_id=tenant_id, email=f"{other_customer_id}@test.com", password_hash="x", role="customer"),
-            User(id=other_tenant_customer_id, tenant_id=other_tenant_id, email=f"{other_tenant_customer_id}@test.com", password_hash="x", role="customer"),
+            Customer(id=customer_identity_id, tenant_id=tenant_id, customer_number=f"TEST-{customer_identity_id.hex}", customer_type="retail"),
+            Customer(id=other_customer_identity_id, tenant_id=tenant_id, customer_number=f"TEST-{other_customer_identity_id.hex}", customer_type="retail"),
+            Customer(id=other_tenant_customer_identity_id, tenant_id=other_tenant_id, customer_number=f"TEST-{other_tenant_customer_identity_id.hex}", customer_type="retail"),
         ])
         s.flush()
         s.add_all([
-            Order(id=order_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1001", status="shipped", amount=1499),
-            Order(id=other_order_id, tenant_id=tenant_id, customer_id=other_customer_id, order_number="TEST-1002", status="delivered", amount=999, delivered_at=now - timedelta(days=2)),
-            Order(id=foreign_order_id, tenant_id=other_tenant_id, customer_id=other_tenant_customer_id, order_number="FOREIGN-1001", status="delivered", amount=500, delivered_at=now - timedelta(days=20)),
-            Order(id=eligible_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1003", status="delivered", amount=1499, delivered_at=now - timedelta(days=2)),
-            Order(id=expired_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1004", status="delivered", amount=1499, delivered_at=now - timedelta(days=10)),
-            Order(id=missing_date_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1005", status="delivered", amount=1499, delivered_at=None),
-            Order(id=partial_ship_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1006", status="shipped", amount=27997),
-            Order(id=partial_delivery_id, tenant_id=tenant_id, customer_id=customer_id, order_number="TEST-1007", status="partially_delivered", amount=5998),
+            User(id=customer_id, tenant_id=tenant_id, email=f"{customer_id}@test.com", password_hash="x", role="customer", customer_type="retail", customer_id=customer_identity_id),
+            User(id=other_customer_id, tenant_id=tenant_id, email=f"{other_customer_id}@test.com", password_hash="x", role="customer", customer_type="retail", customer_id=other_customer_identity_id),
+            User(id=other_tenant_customer_id, tenant_id=other_tenant_id, email=f"{other_tenant_customer_id}@test.com", password_hash="x", role="customer", customer_type="retail", customer_id=other_tenant_customer_identity_id),
+        ])
+        s.flush()
+        s.add_all([
+            Order(id=order_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1001", status="shipped", amount=1499),
+            Order(id=other_order_id, tenant_id=tenant_id, customer_id=other_customer_identity_id, order_number="TEST-1002", status="delivered", amount=999, delivered_at=now - timedelta(days=2)),
+            Order(id=foreign_order_id, tenant_id=other_tenant_id, customer_id=other_tenant_customer_identity_id, order_number="FOREIGN-1001", status="delivered", amount=500, delivered_at=now - timedelta(days=20)),
+            Order(id=eligible_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1003", status="delivered", amount=1499, delivered_at=now - timedelta(days=2)),
+            Order(id=expired_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1004", status="delivered", amount=1499, delivered_at=now - timedelta(days=10)),
+            Order(id=missing_date_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1005", status="delivered", amount=1499, delivered_at=None),
+            Order(id=partial_ship_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1006", status="shipped", amount=27997),
+            Order(id=partial_delivery_id, tenant_id=tenant_id, customer_id=customer_identity_id, order_number="TEST-1007", status="partially_delivered", amount=5998),
         ])
         s.flush()
 
@@ -157,8 +167,8 @@ def support_data():
         ship_1007_id = ship_1007.id
 
     user = SimpleNamespace(
-        id=customer_id, tenant_id=tenant_id, role="customer",
-        other_user=SimpleNamespace(id=other_tenant_customer_id, tenant_id=other_tenant_id, role="customer"),
+        id=customer_id, customer_id=customer_identity_id, tenant_id=tenant_id, role="customer",
+        other_user=SimpleNamespace(id=other_tenant_customer_id, customer_id=other_tenant_customer_identity_id, tenant_id=other_tenant_id, role="customer"),
         order_id=order_id, other_order_id=other_order_id, foreign_order_id=foreign_order_id,
         partial_ship_id=partial_ship_id, partial_delivery_id=partial_delivery_id,
         shipment_1001_id=ship_1001_id, shipment_1002_id=ship_1002_id,
@@ -177,12 +187,20 @@ def api_data():
     tenant_id = uuid4()
     slug = f"apitest{tenant_id.hex[:8]}"
     email_customer = f"customer@{slug}.com"
+    email_linked_customer = f"linked-customer@{slug}.com"
+    email_other_customer = f"other-customer@{slug}.com"
     email_agent = f"agent@{slug}.com"
+    email_lead = f"lead@{slug}.com"
     password = "ApiTestPass123!"
     password_hash = hasher.hash(password)
 
+    customer_user_id = uuid4()
+    linked_customer_user_id = uuid4()
+    other_customer_user_id = uuid4()
     customer_id = uuid4()
+    other_customer_id = uuid4()
     agent_id = uuid4()
+    lead_id = uuid4()
     order_id = uuid4()
 
     with Session(owner, expire_on_commit=False) as s, s.begin():
@@ -196,14 +214,49 @@ def api_data():
             )
         )
         s.flush()
+        s.add_all([
+            Customer(
+                id=customer_id,
+                tenant_id=tenant_id,
+                customer_number=f"LEGACY-{customer_id.hex}",
+                customer_type="retail",
+            ),
+            Customer(
+                id=other_customer_id,
+                tenant_id=tenant_id,
+                customer_number=f"LEGACY-{other_customer_id.hex}",
+                customer_type="retail",
+            ),
+        ])
+        s.flush()
         s.add_all(
             [
                 User(
-                    id=customer_id,
+                    id=customer_user_id,
                     tenant_id=tenant_id,
                     email=email_customer,
                     password_hash=password_hash,
                     role="customer",
+                    customer_type="retail",
+                    customer_id=customer_id,
+                ),
+                User(
+                    id=linked_customer_user_id,
+                    tenant_id=tenant_id,
+                    email=email_linked_customer,
+                    password_hash=password_hash,
+                    role="customer",
+                    customer_type="retail",
+                    customer_id=customer_id,
+                ),
+                User(
+                    id=other_customer_user_id,
+                    tenant_id=tenant_id,
+                    email=email_other_customer,
+                    password_hash=password_hash,
+                    role="customer",
+                    customer_type="retail",
+                    customer_id=other_customer_id,
                 ),
                 User(
                     id=agent_id,
@@ -211,6 +264,13 @@ def api_data():
                     email=email_agent,
                     password_hash=password_hash,
                     role="support_agent",
+                ),
+                User(
+                    id=lead_id,
+                    tenant_id=tenant_id,
+                    email=email_lead,
+                    password_hash=password_hash,
+                    role="support_lead",
                 ),
             ]
         )
@@ -228,12 +288,21 @@ def api_data():
         order_id_captured = order_id
 
     yield SimpleNamespace(
+        tenant_id=tenant_id,
         tenant_slug=slug,
         customer_email=email_customer,
+        linked_customer_email=email_linked_customer,
+        other_customer_email=email_other_customer,
         agent_email=email_agent,
+        lead_email=email_lead,
         password=password,
         customer_id=customer_id,
+        customer_user_id=customer_user_id,
+        linked_customer_user_id=linked_customer_user_id,
+        other_customer_id=other_customer_id,
+        other_customer_user_id=other_customer_user_id,
         agent_id=agent_id,
+        lead_id=lead_id,
         order_id=order_id_captured,
     )
 
