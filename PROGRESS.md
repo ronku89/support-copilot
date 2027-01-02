@@ -627,3 +627,41 @@ This update supersedes the earlier full-suite timing of 427.77s as the latest re
 - Test database: `copilot_test_suite`; Redis DB 15.
 
 No original database was modified. No migration, commit or push was performed.
+
+### R9. Backend Progress and CI Update (2027-01-02)
+
+**Backend milestones**
+- Support Lead/Admin-only case assignment authorization is implemented and tested.
+- Customer case messaging GET/POST endpoints are implemented with tenant and Customer ownership checks.
+- Customer messages expose public messages only; internal staff notes remain private.
+- Linked accounts belonging to the same Customer share case conversations.
+- Existing staff messaging behavior remains intact.
+- No schema migration was required for these case workflow updates.
+
+**Latest regression evidence**
+- Full test suite: 256 passed in 394.09s.
+- Focused customer messaging API test: 1 passed.
+- Focused case authorization tests: 6 passed.
+- Ruff and Python compileall passed.
+- Tests used the isolated `copilot_test_suite` database and Redis DB 15.
+- Original `copilot` and `copilot_fullscale` databases were not modified.
+
+**Backend CI workflow**
+- `.github/workflows/ci.yml` is configured for backend CI.
+- Triggers: pushes to branches and pull requests targeting `main`.
+- Services: PostgreSQL 17 with pgvector and Redis 8.
+- Checks: Python 3.13 setup, dependency installation, Ruff, pip-audit, Alembic migrations, small seed, full pytest suite and Docker image build.
+- Workflow update is included in local commit `2702ec1`.
+- Previous GitHub Actions runs on remote commit `e244596` and earlier PR commits succeeded.
+- The latest local commit `2702ec1` has not yet been pushed; therefore, its GitHub Actions result is pending. Do not describe the latest local workflow as GitHub-verified.
+
+**Repository and continuation status**
+- Branch: `wip/large-seed`.
+- PR #4 remains open and unmerged.
+- Local branch is one commit ahead of the remote branch.
+- Do not push without explicit approval.
+- The five legacy ownership mismatches in the original `copilot` database remain unresolved. Do not migrate or alter that database without explicit approval.
+- Continue backend work against the approved architecture and preserve existing database protections.
+- Frontend work is outside the scope of this backend progress update.
+
+This R9 section supersedes earlier statements that the current backend changes are uncommitted or that the local CI workflow has not been configured. Historical validation results above remain as recorded.

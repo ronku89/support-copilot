@@ -877,3 +877,52 @@ This is the latest case-assignment validation result and supersedes the earlier 
 - Tests used `copilot_test_suite` and Redis DB 15.
 
 Original databases remain unchanged. No migration, commit or push was performed.
+
+### R9. Backend Progress and CI Update (2027-01-02)
+
+**Verified backend state**
+- Customer case messaging endpoints are implemented:
+  - `GET /cases/{case_id}/messages`
+  - `POST /cases/{case_id}/messages`
+- Customer access is tenant- and Customer-scoped.
+- Customer reads expose public messages only.
+- Customer POST payloads reject extra fields; sender identity and role come from authentication.
+- Linked accounts of the same Customer can access the shared case conversation; other Customers receive 404.
+- Staff messaging and internal notes remain supported.
+- Case assignment changes are restricted to Support Leads and Admins. Support Agents may update status and priority but cannot assign or unassign cases.
+- No migration was required for these case workflow changes.
+
+**Latest validation evidence**
+- Full regression suite: 256 passed in 394.09s.
+- Focused customer messaging API test: 1 passed.
+- Focused case service/API tests: 6 passed.
+- Ruff and Python compileall passed.
+- Regression tests used `copilot_test_suite` and Redis DB 15.
+- Original `copilot` and `copilot_fullscale` databases remain protected and unchanged.
+
+**CI configuration**
+- Workflow: `.github/workflows/ci.yml`.
+- Triggers: all branch pushes and pull requests targeting `main`.
+- Runner: Ubuntu, Python 3.13, 45-minute job timeout.
+- Services: PostgreSQL 17 with pgvector and Redis 8.
+- Steps: dependency installation, Ruff, pip-audit, Alembic upgrade, small seed, full pytest suite and Docker image build.
+- CI workflow changes are included in local commit `2702ec1`.
+- GitHub Actions runs on earlier remote commits, including `e244596`, succeeded.
+- The latest local commit has not been pushed. GitHub Actions has therefore not yet verified commit `2702ec1`.
+
+**Git and PR state**
+- Working branch: `wip/large-seed`.
+- Local HEAD: `2702ec1`.
+- Remote branch head: `e244596`.
+- PR #4 is open and unmerged.
+- Local branch is one commit ahead of the remote branch.
+- Do not push without explicit user approval.
+
+**Protected database state and outstanding issue**
+- `copilot_migration_test` and `copilot_test_suite` were validated at migration 0017.
+- Original `copilot` and `copilot_fullscale` remain at migration 0016.
+- Five legacy SupportCase/Order Customer ownership mismatches remain in `copilot`.
+- Do not migrate, reset, reseed or otherwise modify original databases without explicit approval.
+- Continue to preserve the cumulative backend audit findings and update this handover after verified backend milestones.
+
+This R9 entry supersedes older continuation notes that described the current CI workflow as unverified/unconfigured or the latest backend changes as uncommitted. Historical entries are retained for traceability.
